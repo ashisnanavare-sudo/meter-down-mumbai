@@ -217,11 +217,27 @@ const rainPoints = new THREE.Points(
 rainPoints.visible = false;
 scene.add(rainPoints);
 
-// Bright Sunlit Arcade Lighting
+// Realistic sky environment reflections for glossy black clearcoat, yellow paint & chrome
+const pmrem = new THREE.PMREMGenerator(renderer);
+const envScene = new THREE.Scene();
+envScene.add(new THREE.Mesh(
+  new THREE.SphereGeometry(50, 16, 12),
+  new THREE.MeshBasicMaterial({ map: sunsetSkyTex, side: THREE.BackSide })
+));
+const envFloor = new THREE.Mesh(
+  new THREE.PlaneGeometry(80, 80),
+  new THREE.MeshBasicMaterial({ color: 0x555b62, side: THREE.DoubleSide })
+);
+envFloor.rotation.x = Math.PI * 0.5;
+envScene.add(envFloor);
+scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+pmrem.dispose();
+
+// Bright Sunlit Arcade Lighting + Rim Light for glossy Bajaj RE contours
 const hemiLight = new THREE.HemisphereLight(0xeef9ff, 0x736858, 1.05);
 scene.add(hemiLight);
 
-const sunLight = new THREE.DirectionalLight(0xfff1cc, 1.45);
+const sunLight = new THREE.DirectionalLight(0xfff1cc, 1.5);
 sunLight.position.set(-55, 88, -32);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(1024, 1024);
@@ -232,6 +248,10 @@ sunLight.shadow.camera.left = -sBound;
 sunLight.shadow.camera.right = sBound;
 sunLight.shadow.camera.top = sBound;
 sunLight.shadow.camera.bottom = -sBound;
+
+const rimLight = new THREE.DirectionalLight(0xcbe8ff, 0.65);
+rimLight.position.set(28, 34, 48);
+scene.add(rimLight);
 scene.add(sunLight);
 scene.add(sunLight.target);
 
