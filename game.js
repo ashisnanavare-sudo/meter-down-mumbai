@@ -2,12 +2,18 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
 import { SoundEngine } from './audio.js';
 import {
   createRoadTexture,
+  createCurbTexture,
+  createZebraCrossingMesh,
   createAutoMesh,
   createBestBusMesh,
   createTaxiMesh,
   createScooterMesh,
   createPotholeMesh,
   createBoostPickupMesh,
+  createBuntingMesh,
+  createMarketStallMesh,
+  createTrafficSignalMesh,
+  createChevronSignMesh,
   createPalmTreeMesh,
   createGantrySign,
   createFinishArch,
@@ -25,15 +31,15 @@ const RAMP_HEIGHT = 4.2;
 const PB_KEY = 'meter_down_mumbai_pb_v1';
 
 const DIFFICULTIES = {
-  easy: { label: 'Easy', trafficStep: 46, doubleChance: 0.25, potholeChance: 0.24, rivalMult: 0.88 },
-  standard: { label: 'Standard', trafficStep: 34, doubleChance: 0.42, potholeChance: 0.4, rivalMult: 1.0 },
-  rush: { label: 'Rush Hour', trafficStep: 25, doubleChance: 0.62, potholeChance: 0.56, rivalMult: 1.1 },
+  easy: { label: 'Easy', trafficStep: 46, doubleChance: 0.25, potholeChance: 0.22, rivalMult: 0.88 },
+  standard: { label: 'Standard', trafficStep: 34, doubleChance: 0.42, potholeChance: 0.36, rivalMult: 1.0 },
+  rush: { label: 'Rush Hour', trafficStep: 25, doubleChance: 0.62, potholeChance: 0.52, rivalMult: 1.1 },
 };
 
 const ZONES = [
   { start: 0, name: 'MARINE DRIVE' },
   { start: 900, name: 'BANDRA-WORLI SEA LINK' },
-  { start: 1850, name: 'BANDRA BANDSTAND' },
+  { start: 1850, name: 'BANDRA MARKET' },
   { start: 2650, name: 'FLYOVER RAMP' },
 ];
 
@@ -48,8 +54,8 @@ const RIVAL_DEFS = [
 function formatTime(sec) {
   const m = Math.floor(sec / 60);
   const s = Math.floor(sec % 60);
-  const t = Math.floor((sec % 1) * 10);
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${t}`;
+  const h = Math.floor((sec % 1) * 100);
+  return `${m}:${String(s).padStart(2, '0')}.${String(h).padStart(2, '0')}`;
 }
 
 function ordinal(n) {
@@ -71,8 +77,11 @@ const hudSpeed = document.getElementById('hud-speed');
 const hudFare = document.getElementById('hud-fare');
 const boostFill = document.getElementById('boost-fill');
 const boostLabel = document.getElementById('boost-label');
-const progressFill = document.getElementById('progress-fill');
-const progressDot = document.getElementById('progress-dot');
+const dialNeedle = document.getElementById('dial-needle');
+const dialTicks = document.getElementById('dial-ticks');
+const trackPath = document.getElementById('track-path');
+const minimapDot = document.getElementById('minimap-dot');
+const comboBadge = document.getElementById('combo-badge');
 const countdownEl = document.getElementById('countdown');
 const calloutEl = document.getElementById('callout');
 const zoneBanner = document.getElementById('zone-banner');
@@ -88,11 +97,29 @@ const btnResume = document.getElementById('btn-resume');
 const btnRestartPause = document.getElementById('btn-restart-pause');
 const btnRaceAgain = document.getElementById('btn-race-again');
 
+// Build crisp speedometer dial ticks
+if (dialTicks) {
+  for (let i = 0; i <= 10; i++) {
+    const deg = 142 + (i / 10) * 256;
+    const rad = (deg * Math.PI) / 180;
+    const r1 = 42;
+    const r2 = i % 2 === 0 ? 49 : 46;
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', String(60 + Math.cos(rad) * r1));
+    line.setAttribute('y1', String(60 + Math.sin(rad) * r1));
+    line.setAttribute('x2', String(60 + Math.cos(rad) * r2));
+    line.setAttribute('y2', String(60 + Math.sin(rad) * r2));
+    dialTicks.appendChild(line);
+  }
+}
+
+const trackLength = trackPath ? trackPath.getTotalLength() : 1;
+
 const sound = new SoundEngine();
 
-// Scene setup
+// Scene setup — Bright sunlit stylized Mumbai arcade aesthetic!
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0xeab67d, 0.0028);
+scene.fog = new THREE.FogExp2(0xd8e8dc, 0.0024);
 
 const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 650);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -101,7 +128,7 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+renderer.toneMappingExposure = 1.08;
 
 function makeSkyTex(stops) {
   const c = document.createElement('canvas');
@@ -118,11 +145,11 @@ function makeSkyTex(stops) {
 }
 
 const sunsetSkyTex = makeSkyTex([
-  [0.0, '#1d4f82'],
-  [0.32, '#4a8ec2'],
-  [0.55, '#f2b179'],
-  [0.7, '#ff9966'],
-  [1.0, '#ffd49b'],
+  [0.0, '#1fa2bc'],
+  [0.34, '#4cc4d4'],
+  [0.62, '#b6e6d8'],
+  [0.82, '#f5e1b8'],
+  [1.0, '#f7d89c'],
 ]);
 
 const monsoonSkyTex = makeSkyTex([
@@ -132,20 +159,46 @@ const monsoonSkyTex = makeSkyTex([
   [1.0, '#5a6f82'],
 ]);
 
-// Golden-hour Mumbai sky dome
 function buildSky() {
   scene.background = sunsetSkyTex;
-
-  // Sunset sun over the Arabian Sea
   const sun = new THREE.Mesh(
-    new THREE.SphereGeometry(26, 20, 20),
-    new THREE.MeshBasicMaterial({ color: 0xffe49e, fog: false })
+    new THREE.SphereGeometry(24, 20, 20),
+    new THREE.MeshBasicMaterial({ color: 0xfff3c4, fog: false })
   );
-  sun.position.set(-160, 58, -420);
+  sun.position.set(-150, 72, -430);
   scene.add(sun);
   return sun;
 }
 const sunMesh = buildSky();
+
+// Floating festive confetti / marigold petals in the breeze
+const CONFETTI_COUNT = 220;
+const confettiGeo = new THREE.BufferGeometry();
+const confettiPos = new Float32Array(CONFETTI_COUNT * 3);
+const confettiColors = new Float32Array(CONFETTI_COUNT * 3);
+const petalPalette = [
+  new THREE.Color(0xffcb05),
+  new THREE.Color(0xf43f5e),
+  new THREE.Color(0xf97316),
+  new THREE.Color(0xfff8e7),
+  new THREE.Color(0x10b981),
+];
+for (let i = 0; i < CONFETTI_COUNT; i++) {
+  confettiPos[i * 3] = (Math.random() - 0.5) * 42;
+  confettiPos[i * 3 + 1] = Math.random() * 14 + 0.5;
+  confettiPos[i * 3 + 2] = -Math.random() * 68 + 12;
+  const col = petalPalette[i % petalPalette.length];
+  confettiColors[i * 3] = col.r;
+  confettiColors[i * 3 + 1] = col.g;
+  confettiColors[i * 3 + 2] = col.b;
+}
+confettiGeo.setAttribute('position', new THREE.BufferAttribute(confettiPos, 3));
+confettiGeo.setAttribute('color', new THREE.BufferAttribute(confettiColors, 3));
+const confettiPoints = new THREE.Points(
+  confettiGeo,
+  new THREE.PointsMaterial({ size: 0.34, vertexColors: true, transparent: true, opacity: 0.85 })
+);
+scene.add(confettiPoints);
 
 // 3D Monsoon Rain Streaks
 const RAIN_COUNT = 900;
@@ -159,17 +212,17 @@ const rainGeo = new THREE.BufferGeometry();
 rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPositions, 3));
 const rainPoints = new THREE.Points(
   rainGeo,
-  new THREE.PointsMaterial({ color: 0xdbeafe, size: 0.24, transparent: true, opacity: 0.65 })
+  new THREE.PointsMaterial({ color: 0xdbeafe, size: 0.24, transparent: true, opacity: 0.68 })
 );
 rainPoints.visible = false;
 scene.add(rainPoints);
 
-// Lights
-const hemiLight = new THREE.HemisphereLight(0xffe8c8, 0x2c4860, 0.95);
+// Bright Sunlit Arcade Lighting
+const hemiLight = new THREE.HemisphereLight(0xeef9ff, 0x736858, 1.05);
 scene.add(hemiLight);
 
-const sunLight = new THREE.DirectionalLight(0xffdfb0, 1.55);
-sunLight.position.set(-70, 85, -40);
+const sunLight = new THREE.DirectionalLight(0xfff1cc, 1.45);
+sunLight.position.set(-55, 88, -32);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(1024, 1024);
 sunLight.shadow.camera.near = 10;
@@ -186,48 +239,46 @@ scene.add(sunLight.target);
 const roadTex = createRoadTexture();
 const roadMesh = new THREE.Mesh(
   new THREE.PlaneGeometry(ROAD_WIDTH, LAP_LENGTH + 400),
-  new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.88, metalness: 0.05 })
+  new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.82, metalness: 0.04 })
 );
 roadMesh.rotation.x = -Math.PI * 0.5;
 roadMesh.position.set(0, 0, -LAP_LENGTH / 2 + 60);
 roadMesh.receiveShadow = true;
 scene.add(roadMesh);
 
-// Arabian Sea water plane (moves with camera z for infinite horizon)
+// Iconic Black & Yellow Striped Curbs
+const curbTex = createCurbTexture();
+const curbMat = new THREE.MeshStandardMaterial({ map: curbTex, roughness: 0.78 });
+[-ROAD_WIDTH / 2 - 0.55, ROAD_WIDTH / 2 + 0.55].forEach((cx) => {
+  const curb = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.36, LAP_LENGTH + 400), curbMat);
+  curb.position.set(cx, 0.17, -LAP_LENGTH / 2 + 60);
+  curb.receiveShadow = true;
+  scene.add(curb);
+});
+
+// Arabian Sea water plane
 const seaMesh = new THREE.Mesh(
   new THREE.PlaneGeometry(900, 1400),
   new THREE.MeshStandardMaterial({
-    color: 0x0e7490,
-    roughness: 0.22,
-    metalness: 0.65,
-    emissive: 0x0a3d52,
-    emissiveIntensity: 0.22,
+    color: 0x0ea5a4,
+    roughness: 0.25,
+    metalness: 0.45,
+    emissive: 0x0d5c63,
+    emissiveIntensity: 0.2,
   })
 );
 seaMesh.rotation.x = -Math.PI * 0.5;
 seaMesh.position.set(-140, -1.6, -500);
 scene.add(seaMesh);
 
-// Left & right road shoulders / curbs
-const curbMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.85 });
-[-ROAD_WIDTH / 2 - 0.8, ROAD_WIDTH / 2 + 0.8].forEach((cx) => {
-  const curb = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.35, LAP_LENGTH + 400), curbMat);
-  curb.position.set(cx, 0.16, -LAP_LENGTH / 2 + 60);
-  curb.receiveShadow = true;
-  scene.add(curb);
-});
-
-// Build iconic Mumbai Scenery
+// Build vibrant sunlit Mumbai world
 function buildMumbaiWorld() {
-  const decoColors = [0xf6e6cf, 0xf2d0b6, 0xe8d5b7, 0xd9e4ec, 0xf9e5a6, 0xe7c5b4];
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.8 });
-  const pylonMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45, metalness: 0.1 });
-  const cableMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9 });
-  const lampPoleMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.6 });
-  const lampBulbMat = new THREE.MeshBasicMaterial({ color: 0xffefc2 });
-  const groundMat = new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.95 });
+  const decoColors = [0xf6e6cf, 0xf2c8a2, 0xe8d5b7, 0xd8e8f0, 0xf9e5a6, 0xe4b5a2];
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xede6d6, roughness: 0.78 });
+  const pylonMat = new THREE.MeshStandardMaterial({ color: 0xfff8e7, roughness: 0.48, metalness: 0.08 });
+  const cableMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+  const groundMat = new THREE.MeshStandardMaterial({ color: 0x8b8678, roughness: 0.92 });
 
-  // Ground strip on right side for Marine Drive & Bandra
   const mdLand = new THREE.Mesh(new THREE.BoxGeometry(110, 1.2, 950), groundMat);
   mdLand.position.set(65, -0.62, -450);
   scene.add(mdLand);
@@ -237,30 +288,13 @@ function buildMumbaiWorld() {
   scene.add(bandraLand);
 
   // 1. MARINE DRIVE (0 -> 900)
-  for (let z = 30; z >= -890; z -= 34) {
-    // Low stone seawall parapet (Queen's Necklace)
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.05, 34), wallMat);
+  for (let z = 30; z >= -890; z -= 36) {
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.05, 36), wallMat);
     wall.position.set(-11.2, 0.52, z);
     scene.add(wall);
 
-    // Classic tetrapods hint
-    const tetra = new THREE.Mesh(
-      new THREE.DodecahedronGeometry(1.1, 0),
-      new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.9 })
-    );
-    tetra.position.set(-13.8 - Math.random() * 2.5, -0.8, z + (Math.random() - 0.5) * 10);
-    scene.add(tetra);
-
-    // Streetlamp along promenade
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 5.5, 6), lampPoleMat);
-    pole.position.set(-10.8, 2.75, z);
-    scene.add(pole);
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.28, 6, 6), lampBulbMat);
-    bulb.position.set(-9.9, 5.5, z);
-    scene.add(bulb);
-
-    // Art Deco buildings on right
-    const bH = 14 + Math.random() * 26;
+    // Colorful buildings on right
+    const bH = 14 + Math.random() * 24;
     const bW = 14 + Math.random() * 10;
     const bD = 20 + Math.random() * 8;
     const bColor = decoColors[Math.floor(Math.random() * decoColors.length)];
@@ -271,25 +305,40 @@ function buildMumbaiWorld() {
     bld.position.set(22 + bW / 2, bH / 2 - 0.1, z);
     scene.add(bld);
 
-    // Window accent band
     const band = new THREE.Mesh(
       new THREE.BoxGeometry(bW + 0.25, 1.1, bD - 3),
-      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4 })
+      new THREE.MeshStandardMaterial({ color: 0x3f4c59, roughness: 0.45 })
     );
     band.position.set(22 + bW / 2, bH * 0.58, z);
     scene.add(band);
 
-    // Palms
-    if (Math.abs(z) % 68 < 34) {
-      const palm = createPalmTreeMesh(0.9 + Math.random() * 0.35);
+    if (Math.abs(z) % 72 < 36) {
+      const palm = createPalmTreeMesh(0.95 + Math.random() * 0.35);
       palm.position.set(13.2, 0, z);
       scene.add(palm);
+    }
+
+    // Zebra crossing + traffic signal every ~144m
+    if (z < -40 && Math.abs(z) % 144 < 36) {
+      const zebra = createZebraCrossingMesh(ROAD_WIDTH);
+      zebra.position.set(0, 0.03, z);
+      scene.add(zebra);
+
+      const sig = createTrafficSignalMesh();
+      sig.position.set(10.8, 0, z);
+      scene.add(sig);
+    }
+
+    // Festival bunting flags strung overhead
+    if (z < -20 && Math.abs(z) % 108 < 36) {
+      const bunt = createBuntingMesh(23);
+      bunt.position.set(0, 0, z);
+      scene.add(bunt);
     }
   }
 
   // 2. BANDRA-WORLI SEA LINK (900 -> 1850)
   for (let z = -900; z >= -1840; z -= 24) {
-    // Sleek bridge side barrier rails
     [-10.6, 10.6].forEach((rx) => {
       const rail = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.1, 24), pylonMat);
       rail.position.set(rx, 0.55, z);
@@ -297,27 +346,20 @@ function buildMumbaiWorld() {
     });
   }
 
-  // Iconic Cable-Stayed Pylon Towers
   [-1160, -1560].forEach((pz) => {
     const tower = new THREE.Group();
     tower.position.set(0, 0, pz);
-
-    // Twin inclined A-frame legs
     [-13.5, 13.5].forEach((lx) => {
       const leg = new THREE.Mesh(new THREE.BoxGeometry(2.8, 56, 3.6), pylonMat);
       leg.position.set(lx * 0.82, 26, 0);
       leg.rotation.z = lx > 0 ? 0.19 : -0.19;
       tower.add(leg);
     });
-
-    // Crossbeams
     [22, 42].forEach((cy) => {
       const beam = new THREE.Mesh(new THREE.BoxGeometry(cy === 22 ? 22 : 14, 2.2, 3.2), pylonMat);
       beam.position.set(0, cy, 0);
       tower.add(beam);
     });
-
-    // Fanning stay cables
     for (let i = 1; i <= 7; i++) {
       const dist = i * 16;
       const topY = 26 + i * 3.8;
@@ -328,51 +370,49 @@ function buildMumbaiWorld() {
           const len = p1.distanceTo(p2);
           const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, len, 4), cableMat);
           cable.position.copy(p1).add(p2).multiplyScalar(0.5);
-          cable.quaternion.setFromUnitVectors(
-            new THREE.Vector3(0, 1, 0),
-            p2.clone().sub(p1).normalize()
-          );
+          cable.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p2.clone().sub(p1).normalize());
           tower.add(cable);
         });
       });
     }
-
     scene.add(tower);
   });
 
-  // 3. BANDRA BANDSTAND (1850 -> 2650)
-  const shopColors = [0xf59e0b, 0x0ea5e9, 0x10b981, 0xec4899, 0xf97316, 0xeab308];
-  for (let z = -1860; z >= -2640; z -= 36) {
-    // Coastal promenade on left
-    const palmL = createPalmTreeMesh(0.85 + Math.random() * 0.3);
-    palmL.position.set(-12.6, 0, z);
-    scene.add(palmL);
+  // 3. BANDRA MARKET (1850 -> 2650) — Striped awnings, marigold flower baskets, bunting, chevrons!
+  const stallColors = [0xdc2626, 0x0f766e, 0xea580c, 0x16a34a];
+  for (let z = -1860; z >= -2640; z -= 26) {
+    const stallL = createMarketStallMesh(stallColors[Math.abs(z) % stallColors.length]);
+    stallL.position.set(-13.8, 0, z);
+    stallL.rotation.y = Math.PI;
+    scene.add(stallL);
 
-    // Shopfronts / chai stalls on right
-    const sColor = shopColors[Math.floor(Math.random() * shopColors.length)];
-    const shop = new THREE.Mesh(
-      new THREE.BoxGeometry(10, 4.6, 16),
-      new THREE.MeshStandardMaterial({ color: 0xfff8e7, roughness: 0.78 })
-    );
-    shop.position.set(19, 2.3, z);
-    scene.add(shop);
-    const awning = new THREE.Mesh(
-      new THREE.BoxGeometry(3.2, 0.4, 15.8),
-      new THREE.MeshStandardMaterial({ color: sColor, roughness: 0.5 })
-    );
-    awning.position.set(13.8, 3.3, z);
-    awning.rotation.z = 0.25;
-    scene.add(awning);
+    const stallR = createMarketStallMesh(stallColors[(Math.abs(z) + 1) % stallColors.length]);
+    stallR.position.set(13.8, 0, z);
+    scene.add(stallR);
+
+    if (Math.abs(z) % 52 < 26) {
+      const bunt = createBuntingMesh(23);
+      bunt.position.set(0, 0, z);
+      scene.add(bunt);
+
+      const chev = createChevronSignMesh();
+      chev.position.set(-11.2, 0, z);
+      scene.add(chev);
+
+      const chevR = createChevronSignMesh();
+      chevR.position.set(11.2, 0, z);
+      scene.add(chevR);
+    }
 
     const bld = new THREE.Mesh(
       new THREE.BoxGeometry(16, 14 + Math.random() * 18, 22),
-      new THREE.MeshStandardMaterial({ color: decoColors[Math.floor(Math.random() * decoColors.length)], roughness: 0.75 })
+      new THREE.MeshStandardMaterial({ color: decoColors[Math.floor(Math.random() * decoColors.length)], roughness: 0.72 })
     );
-    bld.position.set(34, 9, z);
+    bld.position.set(29, 9, z);
     scene.add(bld);
   }
 
-  // Iconic Landmarks: Gateway of India (Apollo Bunder / Arabian Sea side) & CST Station silhouette
+  // Iconic Landmarks: Gateway of India & CST Station
   const gateway = createGatewayOfIndiaMesh();
   gateway.position.set(-46, -1.2, -135);
   gateway.rotation.y = Math.PI * 0.34;
@@ -388,7 +428,7 @@ function buildMumbaiWorld() {
   g1.position.set(0, 0, -240);
   scene.add(g1);
 
-  const g2 = createGantrySign('वरळी सी लिंक / WORLI SEA LINK', 'बांद्रा पश्चिम ↑');
+  const g2 = createGantrySign('वरळी सी लिंक / WORLI SEA LINK', 'बांद्रा मार्केट ↑');
   g2.position.set(0, 0, -900);
   scene.add(g2);
 
@@ -400,18 +440,43 @@ function buildMumbaiWorld() {
   g4.position.set(0, 0, -2780);
   scene.add(g4);
 
+  // Red & white road barriers flanking the flyover jump ramp
+  const barrierMatR = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 });
+  const barrierMatW = new THREE.MeshStandardMaterial({ color: 0xfff8e7, roughness: 0.5 });
+  for (let bz = RAMP_Z + 12; bz >= RAMP_Z - RAMP_LEN - 20; bz -= 6) {
+    [-ROAD_WIDTH / 2 - 0.5, ROAD_WIDTH / 2 + 0.5].forEach((bx) => {
+      const b = new THREE.Mesh(
+        new THREE.BoxGeometry(0.9, 1.15, 4.8),
+        Math.abs(Math.floor(bz / 6)) % 2 === 0 ? barrierMatR : barrierMatW
+      );
+      b.position.set(bx, 0.58, bz);
+      scene.add(b);
+    });
+  }
+
+  // Yellow/black speed-breaker rumble strips approaching ramp
+  for (let s = 0; s < 3; s++) {
+    const strip = new THREE.Mesh(
+      new THREE.PlaneGeometry(ROAD_WIDTH, 1.4),
+      new THREE.MeshBasicMaterial({ color: 0xffcb05 })
+    );
+    strip.rotation.x = -Math.PI * 0.5;
+    strip.position.set(0, 0.04, RAMP_Z + 14 + s * 6);
+    scene.add(strip);
+  }
+
   // 4. Flyover Launch Ramp
-  const rampShape = new THREE.BoxGeometry(ROAD_WIDTH - 1.2, 0.6, RAMP_LEN);
-  const rampMat = new THREE.MeshStandardMaterial({
-    color: 0xf5b700,
-    emissive: 0xd97706,
-    emissiveIntensity: 0.28,
-    roughness: 0.5,
-  });
-  const rampMesh = new THREE.Mesh(rampShape, rampMat);
-  const slopeAngle = Math.atan2(RAMP_HEIGHT, RAMP_LEN);
+  const rampMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(ROAD_WIDTH - 1.2, 0.6, RAMP_LEN),
+    new THREE.MeshStandardMaterial({
+      color: 0xffcb05,
+      emissive: 0xd97706,
+      emissiveIntensity: 0.22,
+      roughness: 0.45,
+    })
+  );
   rampMesh.position.set(0, RAMP_HEIGHT / 2 - 0.1, RAMP_Z - RAMP_LEN / 2);
-  rampMesh.rotation.x = slopeAngle;
+  rampMesh.rotation.x = Math.atan2(RAMP_HEIGHT, RAMP_LEN);
   scene.add(rampMesh);
 
   // Checkered Finish Arch
@@ -421,13 +486,13 @@ function buildMumbaiWorld() {
 }
 buildMumbaiWorld();
 
-// Player Auto
-const playerMesh = createAutoMesh({ bodyColor: 0xf5b700, lowerColor: 0x16181d, isPlayer: true });
+// Player Auto (Mumbai Kaali-Peeli!)
+const playerMesh = createAutoMesh({ bodyColor: 0xffbe0b, lowerColor: 0x1b2024, isPlayer: true });
 scene.add(playerMesh.group);
 
 // Rivals
 const rivals = RIVAL_DEFS.map((def) => {
-  const auto = createAutoMesh({ bodyColor: 0xf5b700, lowerColor: 0x181a20, stripeColor: def.stripe });
+  const auto = createAutoMesh({ bodyColor: 0xffbe0b, lowerColor: 0x181c20, stripeColor: def.stripe });
   scene.add(auto.group);
   return {
     ...def,
@@ -486,8 +551,7 @@ function populateTrafficAndItems() {
   const routes = ['103', '28', '84', 'A-11', '332', '210'];
   const diff = DIFFICULTIES[state.difficulty] || DIFFICULTIES.standard;
 
-  for (let z = -95; z > -LAP_LENGTH + 330; z -= diff.trafficStep + Math.random() * 16) {
-    // Pick 1–2 occupied lanes leaving plenty of thrilling gaps
+  for (let z = -95; z > -LAP_LENGTH + 330; z -= diff.trafficStep + Math.random() * 14) {
     const count = Math.random() < diff.doubleChance ? 2 : 1;
     const used = new Set();
     for (let i = 0; i < count; i++) {
@@ -496,8 +560,8 @@ function populateTrafficAndItems() {
       used.add(lane);
 
       const roll = Math.random();
-      if (roll < 0.36) {
-        const mesh = createScooterMesh([0x0ea5e9, 0x8b5cf6, 0x14b8a6, 0xf43f5e][Math.floor(Math.random() * 4)]);
+      if (roll < 0.42) {
+        const mesh = createScooterMesh();
         mesh.position.set(LANE_CENTERS[lane], 0, z);
         scene.add(mesh);
         traffic.push({
@@ -511,7 +575,7 @@ function populateTrafficAndItems() {
           passed: false,
           launched: false,
         });
-      } else if (roll < 0.72) {
+      } else if (roll < 0.74) {
         const mesh = createTaxiMesh();
         mesh.position.set(LANE_CENTERS[lane], 0, z);
         scene.add(mesh);
@@ -542,8 +606,7 @@ function populateTrafficAndItems() {
       }
     }
 
-    // Boost pickups
-    if (Math.random() < 0.48) {
+    if (Math.random() < 0.5) {
       let lane = Math.floor(Math.random() * 5);
       if (used.has(lane)) lane = (lane + 2) % 5;
       const p = createBoostPickupMesh();
@@ -552,7 +615,6 @@ function populateTrafficAndItems() {
       pickups.push({ ...p, x: LANE_CENTERS[lane], z: z - 12, collected: false });
     }
 
-    // Potholes
     if (Math.random() < diff.potholeChance) {
       const lane = Math.floor(Math.random() * 5);
       if (!used.has(lane)) {
@@ -567,20 +629,22 @@ function populateTrafficAndItems() {
 
 // Game State
 const state = {
-  mode: 'title', // title | countdown | racing | paused | finished
+  mode: 'title',
   difficulty: 'standard',
   weather: 'sunset',
   elapsed: 0,
   countdownTimer: 0,
   lastCountNum: 4,
+  combo: 0,
+  comboTimer: 0,
   player: {
     x: 0,
     y: 0,
     z: 0,
     vx: 0,
     vy: 0,
-    speed: 0, // m/s
-    boost: 45, // 0..100
+    speed: 0,
+    boost: 45,
     boosting: false,
     roll: 0,
     pitch: 0,
@@ -596,13 +660,22 @@ const state = {
   zoneTimer: 0,
   flashTimer: 0,
   keys: {},
-  touch: { left: false, right: false, boost: false },
+  touch: { left: false, right: false, boost: false, brake: false },
 };
+
+function addCombo() {
+  state.combo += 1;
+  state.comboTimer = 3.2;
+  if (state.combo >= 2) {
+    comboBadge.textContent = `${state.combo}X`;
+    comboBadge.classList.remove('hidden');
+  }
+}
 
 function showCallout(text) {
   calloutEl.textContent = text;
   calloutEl.classList.add('show');
-  state.calloutTimer = 1.45;
+  state.calloutTimer = 1.4;
 }
 
 function showZoneBanner(name) {
@@ -648,6 +721,10 @@ function resetRace() {
   state.lastCountNum = 4;
   state.currentZone = 0;
   state.shake = 0;
+  state.combo = 0;
+  state.comboTimer = 0;
+  comboBadge.classList.add('hidden');
+
   state.player = {
     x: 0,
     y: 0,
@@ -667,7 +744,7 @@ function resetRace() {
   };
   playerMesh.group.position.set(0, 0, 0);
   playerMesh.group.rotation.set(0, 0, 0);
-  playerMesh.flagPivot.rotation.x = 0; // Upright before meter down
+  playerMesh.flagPivot.rotation.x = 0;
   playerMesh.flameGroup.visible = false;
 
   rivals.forEach((r) => {
@@ -685,12 +762,10 @@ function resetRace() {
 
   populateTrafficAndItems();
   hudPos.textContent = '6';
-  hudTimer.textContent = '00:00.0';
+  hudTimer.textContent = '0:00.00';
   hudSpeed.textContent = '0';
   hudFare.textContent = '₹23';
   boostFill.style.width = '45%';
-  progressFill.style.width = '0%';
-  progressDot.style.left = '0%';
   speedLines.classList.remove('active');
 }
 
@@ -722,6 +797,7 @@ function finishRace() {
   sound.updateEngine(0, false, false);
   speedLines.classList.remove('active');
   document.body.classList.remove('playing');
+  comboBadge.classList.add('hidden');
 
   const finalTime = state.elapsed;
   const entries = [
@@ -753,8 +829,7 @@ function finishRace() {
     pbTag.classList.add('hidden');
   }
 
-  const standingsEl = document.getElementById('finish-standings');
-  standingsEl.innerHTML = entries
+  document.getElementById('finish-standings').innerHTML = entries
     .map(
       (e, idx) => `
       <div class="standing-row ${e.isPlayer ? 'player' : ''}">
@@ -770,16 +845,15 @@ function finishRace() {
   finishOverlay.classList.remove('hidden');
 }
 
-// Launch scooter projectile at rivals ahead!
 function launchScooter(item) {
   item.launched = true;
   state.player.scootersLaunched += 1;
+  addCombo();
   sound.playScooterLaunch();
-  spawnBurst(item.x, 1.0, item.z, 0xf97316, 12, 10);
+  spawnBurst(item.x, 1.2, item.z, 0xffcb05, 14, 12);
   showCallout('SCOOTER LAUNCHED!');
   state.shake = Math.max(state.shake, 0.35);
 
-  // Pick nearest un-stunned rival ahead as soft homing target
   const target = rivals
     .filter((r) => r.z < state.player.z - 8 && r.stunTimer <= 0)
     .sort((a, b) => b.z - a.z)[0] || null;
@@ -790,8 +864,8 @@ function launchScooter(item) {
     y: 0.4,
     z: item.z,
     vx: 0,
-    vy: 13.5,
-    vz: -96,
+    vy: 14.5,
+    vz: -98,
     target,
     life: 2.2,
   });
@@ -801,24 +875,24 @@ function applyWeather(mode) {
   state.weather = mode === 'monsoon' ? 'monsoon' : 'sunset';
   const isRain = state.weather === 'monsoon';
   scene.background = isRain ? monsoonSkyTex : sunsetSkyTex;
-  scene.fog.color.setHex(isRain ? 0x3b4d60 : 0xeab67d);
-  scene.fog.density = isRain ? 0.0052 : 0.0028;
+  scene.fog.color.setHex(isRain ? 0x3b4d60 : 0xd8e8dc);
+  scene.fog.density = isRain ? 0.0052 : 0.0024;
   sunMesh.visible = !isRain;
   rainPoints.visible = isRain;
-  hemiLight.intensity = isRain ? 0.68 : 0.95;
-  hemiLight.color.setHex(isRain ? 0xcad8e8 : 0xffe8c8);
-  sunLight.intensity = isRain ? 0.65 : 1.55;
-  sunLight.color.setHex(isRain ? 0xc5d9ef : 0xffdfb0);
-  roadMesh.material.roughness = isRain ? 0.28 : 0.88;
-  roadMesh.material.metalness = isRain ? 0.35 : 0.05;
-  seaMesh.material.color.setHex(isRain ? 0x1e3a4c : 0x0e7490);
+  confettiPoints.visible = !isRain;
+  hemiLight.intensity = isRain ? 0.68 : 1.05;
+  hemiLight.color.setHex(isRain ? 0xcad8e8 : 0xeef9ff);
+  sunLight.intensity = isRain ? 0.65 : 1.45;
+  sunLight.color.setHex(isRain ? 0xc5d9ef : 0xfff1cc);
+  roadMesh.material.roughness = isRain ? 0.28 : 0.82;
+  roadMesh.material.metalness = isRain ? 0.35 : 0.04;
+  seaMesh.material.color.setHex(isRain ? 0x1e3a4c : 0x0ea5a4);
   btnWeather.textContent = isRain ? '🌧' : '☀';
   document.querySelectorAll('#weather-group .seg-btn').forEach((b) => {
     b.classList.toggle('active', b.dataset.weather === state.weather);
   });
 }
 
-// Difficulty selector
 document.querySelectorAll('#difficulty-group .seg-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     state.difficulty = btn.dataset.diff || 'standard';
@@ -829,14 +903,10 @@ document.querySelectorAll('#difficulty-group .seg-btn').forEach((btn) => {
   });
 });
 
-// Weather selector
 document.querySelectorAll('#weather-group .seg-btn').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    applyWeather(btn.dataset.weather);
-  });
+  btn.addEventListener('click', () => applyWeather(btn.dataset.weather));
 });
 
-// Input Listeners
 window.addEventListener('keydown', (e) => {
   state.keys[e.code] = true;
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) {
@@ -846,23 +916,20 @@ window.addEventListener('keydown', (e) => {
     sound.init();
     sound.playHorn();
     showCallout('PEE-POOO!');
-    // Nearby scooters slightly swerve on horn!
     traffic.forEach((t) => {
       if (t.type === 'scooter' && !t.launched && t.z < state.player.z && t.z > state.player.z - 36) {
-        const push = t.x >= state.player.x ? 1.2 : -1.2;
-        t.x = THREE.MathUtils.clamp(t.x + push, -MAX_X, MAX_X);
+        t.x = THREE.MathUtils.clamp(t.x + (t.x >= state.player.x ? 1.2 : -1.2), -MAX_X, MAX_X);
       }
     });
   }
   if (e.code === 'KeyR') {
     applyWeather(state.weather === 'monsoon' ? 'sunset' : 'monsoon');
     if (state.mode === 'racing') {
-      showCallout(state.weather === 'monsoon' ? 'MONSOON RAIN!' : 'GOLDEN HOUR');
+      showCallout(state.weather === 'monsoon' ? 'MONSOON RAIN!' : 'SUNLIT DAY');
     }
   }
   if (e.code === 'KeyM') {
-    const m = sound.toggleMute();
-    btnMute.textContent = m ? '🔇' : '🔊';
+    btnMute.textContent = sound.toggleMute() ? '🔇' : '🔊';
   }
   if ((e.code === 'KeyP' || e.code === 'Escape') && (state.mode === 'racing' || state.mode === 'paused')) {
     togglePause();
@@ -881,18 +948,17 @@ btnRestartPause.addEventListener('click', startRace);
 btnWeather.addEventListener('click', () => {
   applyWeather(state.weather === 'monsoon' ? 'sunset' : 'monsoon');
   if (state.mode === 'racing') {
-    showCallout(state.weather === 'monsoon' ? 'MONSOON RAIN!' : 'GOLDEN HOUR');
+    showCallout(state.weather === 'monsoon' ? 'MONSOON RAIN!' : 'SUNLIT DAY');
   }
 });
 btnMute.addEventListener('click', () => {
   sound.init();
-  const m = sound.toggleMute();
-  btnMute.textContent = m ? '🔇' : '🔊';
+  btnMute.textContent = sound.toggleMute() ? '🔇' : '🔊';
 });
 
-// Touch bindings
 function bindTouch(id, key) {
   const el = document.getElementById(id);
+  if (!el) return;
   const on = (e) => {
     e.preventDefault();
     state.touch[key] = true;
@@ -910,16 +976,8 @@ function bindTouch(id, key) {
 }
 bindTouch('touch-left', 'left');
 bindTouch('touch-right', 'right');
+bindTouch('touch-brake', 'brake');
 bindTouch('touch-boost', 'boost');
-
-document.getElementById('touch-horn').addEventListener('touchstart', (e) => {
-  e.preventDefault();
-  if (state.mode === 'racing') {
-    sound.init();
-    sound.playHorn();
-    showCallout('PEE-POOO!');
-  }
-}, { passive: false });
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -927,15 +985,34 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-// Populate background traffic for live title screen preview
 populateTrafficAndItems();
 
-// Main loop
+function updateAmbientParticles(cx, cz, dt) {
+  if (rainPoints.visible) {
+    rainPoints.position.set(cx, 0, cz);
+    const pos = rainGeo.attributes.position.array;
+    for (let i = 0; i < RAIN_COUNT; i++) {
+      pos[i * 3 + 1] -= 36 * dt;
+      if (pos[i * 3 + 1] < 0) pos[i * 3 + 1] = 28;
+    }
+    rainGeo.attributes.position.needsUpdate = true;
+  }
+  if (confettiPoints.visible) {
+    confettiPoints.position.set(cx, 0, cz);
+    const pos = confettiGeo.attributes.position.array;
+    for (let i = 0; i < CONFETTI_COUNT; i++) {
+      pos[i * 3 + 1] -= 2.2 * dt;
+      pos[i * 3] += Math.sin(performance.now() * 0.002 + i) * 1.4 * dt;
+      if (pos[i * 3 + 1] < 0.2) pos[i * 3 + 1] = 14;
+    }
+    confettiGeo.attributes.position.needsUpdate = true;
+  }
+}
+
 const clock = new THREE.Clock();
 let titleTime = 0;
 
 function update(dt) {
-  // Transient timers
   if (state.calloutTimer > 0) {
     state.calloutTimer -= dt;
     if (state.calloutTimer <= 0) calloutEl.classList.remove('show');
@@ -948,32 +1025,26 @@ function update(dt) {
     state.flashTimer -= dt;
     if (state.flashTimer <= 0) screenFlash.classList.remove('active');
   }
+  if (state.comboTimer > 0) {
+    state.comboTimer -= dt;
+    if (state.comboTimer <= 0) {
+      state.combo = 0;
+      comboBadge.classList.add('hidden');
+    }
+  }
 
-  // Title screen live camera glide over Marine Drive
   if (state.mode === 'title') {
     titleTime += dt;
-    const camX = Math.sin(titleTime * 0.35) * 3.8 + 1.2;
-    camera.position.set(camX, 3.8 + Math.sin(titleTime * 0.5) * 0.3, 8.2);
-    camera.lookAt(0, 1.4, -18);
+    camera.position.set(Math.sin(titleTime * 0.35) * 3.2 + 0.8, 3.6 + Math.sin(titleTime * 0.5) * 0.25, 7.6);
+    camera.lookAt(0, 1.5, -18);
     playerMesh.group.position.set(0, Math.sin(titleTime * 4) * 0.02, 0);
-    sunMesh.position.z = -420;
-    if (rainPoints.visible) {
-      rainPoints.position.set(0, 0, 0);
-      const pos = rainGeo.attributes.position.array;
-      for (let i = 0; i < RAIN_COUNT; i++) {
-        pos[i * 3 + 1] -= 32 * dt;
-        if (pos[i * 3 + 1] < 0) pos[i * 3 + 1] = 28;
-      }
-      rainGeo.attributes.position.needsUpdate = true;
-    }
+    sunMesh.position.z = -430;
+    updateAmbientParticles(0, 0, dt);
     return;
   }
 
-  if (state.mode === 'paused' || state.mode === 'finished') {
-    return;
-  }
+  if (state.mode === 'paused' || state.mode === 'finished') return;
 
-  // Countdown phase
   if (state.mode === 'countdown') {
     state.countdownTimer -= dt;
     const num = Math.ceil(state.countdownTimer);
@@ -987,13 +1058,13 @@ function update(dt) {
       state.mode = 'racing';
       countdownEl.textContent = 'METER DOWN!';
       sound.playCountdown(true);
-      playerMesh.flagPivot.rotation.x = -1.25; // Flip meter flag down!
+      playerMesh.flagPivot.rotation.x = -1.25;
       setTimeout(() => countdownEl.classList.remove('show'), 750);
     }
-    // Chase camera eases in
-    camera.position.lerp(new THREE.Vector3(0, 4.1, 8.4), dt * 4);
+    camera.position.lerp(new THREE.Vector3(0, 3.9, 8.2), dt * 4);
     camera.lookAt(0, 1.4, -16);
     sound.updateEngine(0.15, false, true);
+    updateAmbientParticles(0, 0, dt);
     return;
   }
 
@@ -1002,42 +1073,36 @@ function update(dt) {
   const p = state.player;
   if (p.potholeCooldown > 0) p.potholeCooldown -= dt;
 
-  // Steering input
   const left = state.keys.ArrowLeft || state.keys.KeyA || state.touch.left;
   const right = state.keys.ArrowRight || state.keys.KeyD || state.touch.right;
   const gas = state.keys.ArrowUp || state.keys.KeyW;
-  const brake = state.keys.ArrowDown || state.keys.KeyS;
+  const brake = state.keys.ArrowDown || state.keys.KeyS || state.touch.brake;
   const wantBoost = state.keys.Space || state.keys.ShiftLeft || state.keys.ShiftRight || state.touch.boost;
 
   const steerInput = (right ? 1 : 0) - (left ? 1 : 0);
-  const steerSpeed = 16.5;
   const grip = state.weather === 'monsoon' ? 6.8 : 10.5;
-  p.vx = THREE.MathUtils.lerp(p.vx, steerInput * steerSpeed, Math.min(1, dt * grip));
+  p.vx = THREE.MathUtils.lerp(p.vx, steerInput * 16.5, Math.min(1, dt * grip));
   p.x = THREE.MathUtils.clamp(p.x + p.vx * dt, -MAX_X, MAX_X);
 
-  // Boost logic
   p.boosting = Boolean(wantBoost && p.boost > 1);
   if (p.boosting) {
     p.boost = Math.max(0, p.boost - dt * 36);
     speedLines.classList.add('active');
     playerMesh.flameGroup.visible = true;
-    const pulse = 0.9 + Math.random() * 0.35;
-    playerMesh.flameGroup.scale.set(1, 1, pulse);
+    playerMesh.flameGroup.scale.set(1, 1, 0.9 + Math.random() * 0.35);
   } else {
     speedLines.classList.remove('active');
     playerMesh.flameGroup.visible = false;
   }
 
-  // Longitudinal speed (auto-cruise feel so player always rips forward smoothly!)
   const cruiseSpeed = gas ? 46.5 : 38.5;
   const targetSpeed = brake ? 18 : p.boosting ? 61 : cruiseSpeed;
-  const accelRate = p.boosting ? 32 : brake ? 28 : 16;
-  p.speed = THREE.MathUtils.lerp(p.speed, targetSpeed, Math.min(1, dt * (accelRate * 0.14)));
+  p.speed = THREE.MathUtils.lerp(p.speed, targetSpeed, Math.min(1, dt * (p.boosting ? 4.5 : brake ? 4 : 2.3)));
 
   p.z -= p.speed * dt;
-  p.fare += (p.speed * dt) * 0.19;
+  p.fare += p.speed * dt * 0.19;
 
-  // Flyover Ramp vertical physics
+  // Flyover ramp physics
   const rampEndZ = RAMP_Z - RAMP_LEN;
   if (p.z <= RAMP_Z && p.z >= rampEndZ && p.y <= RAMP_HEIGHT + 0.5) {
     const t = (RAMP_Z - p.z) / RAMP_LEN;
@@ -1046,9 +1111,10 @@ function update(dt) {
       p.jumpedRamp = true;
       p.vy = 16.5;
       p.boost = Math.min(100, p.boost + 30);
+      addCombo();
       sound.playJump();
       showCallout('FLYOVER AIRTIME!');
-      spawnBurst(p.x, p.y, p.z + 1, 0xf5b700, 16, 10);
+      spawnBurst(p.x, p.y, p.z + 1, 0xffcb05, 16, 10);
     }
   } else if (p.y > 0 || p.vy !== 0) {
     p.vy -= 26 * dt;
@@ -1060,30 +1126,18 @@ function update(dt) {
     }
   }
 
-  // Update player mesh transforms & wheel spin
   p.roll = THREE.MathUtils.lerp(p.roll, -steerInput * 0.14, Math.min(1, dt * 10));
   p.pitch = THREE.MathUtils.lerp(p.pitch, p.vy * 0.02 + (p.boosting ? 0.05 : 0), Math.min(1, dt * 8));
   playerMesh.group.position.set(p.x, p.y, p.z);
   playerMesh.group.rotation.set(p.pitch, -steerInput * 0.08, p.roll);
   playerMesh.wheels.forEach((w) => (w.rotation.x -= p.speed * dt * 1.4));
 
-  // Move sea, sun & rain with player for seamless horizon
   seaMesh.position.z = p.z - 420;
-  sunMesh.position.z = p.z - 420;
-  sunLight.position.set(-70, 85, p.z - 40);
+  sunMesh.position.z = p.z - 430;
+  sunLight.position.set(-55, 88, p.z - 32);
   sunLight.target.position.set(0, 0, p.z - 30);
+  updateAmbientParticles(p.x, p.z, dt);
 
-  if (rainPoints.visible) {
-    rainPoints.position.set(p.x, 0, p.z);
-    const pos = rainGeo.attributes.position.array;
-    for (let i = 0; i < RAIN_COUNT; i++) {
-      pos[i * 3 + 1] -= 36 * dt;
-      if (pos[i * 3 + 1] < 0) pos[i * 3 + 1] = 28;
-    }
-    rainGeo.attributes.position.needsUpdate = true;
-  }
-
-  // Zone transitions
   const dist = -p.z;
   for (let i = ZONES.length - 1; i >= 0; i--) {
     if (dist >= ZONES[i].start) {
@@ -1095,7 +1149,7 @@ function update(dt) {
     }
   }
 
-  // Update Rivals AI
+  // Rivals AI
   const diffMult = (DIFFICULTIES[state.difficulty] || DIFFICULTIES.standard).rivalMult;
   let playerRank = 1;
   rivals.forEach((r) => {
@@ -1107,32 +1161,24 @@ function update(dt) {
     } else {
       r.spinAngle = THREE.MathUtils.lerp(r.spinAngle, 0, dt * 8);
       r.group.rotation.y = r.spinAngle;
-      // Gentle rubber banding keeps pack lively
-      const gap = p.z - r.z; // positive if rival is ahead
+      const gap = p.z - r.z;
       const rubber = gap > 85 ? -4.5 : gap < -55 ? 5.2 : 0;
-      const desired = r.baseSpeed * diffMult + rubber;
-      r.speed = THREE.MathUtils.lerp(r.speed, desired, dt * 1.6);
-
+      r.speed = THREE.MathUtils.lerp(r.speed, r.baseSpeed * diffMult + rubber, dt * 1.6);
       r.laneTimer -= dt;
       if (r.laneTimer <= 0) {
         r.laneTimer = 1.6 + Math.random() * 2.4;
         r.targetLane = Math.floor(Math.random() * 5);
       }
-      const tx = LANE_CENTERS[r.targetLane];
-      r.x = THREE.MathUtils.lerp(r.x, tx, dt * 2.6);
+      r.x = THREE.MathUtils.lerp(r.x, LANE_CENTERS[r.targetLane], dt * 2.6);
     }
-
     r.z -= r.speed * dt;
     r.group.position.set(r.x, 0, r.z);
     r.wheels.forEach((w) => (w.rotation.x -= r.speed * dt * 1.3));
-
-    if (r.z <= -LAP_LENGTH && r.finishTime === null) {
-      r.finishTime = state.elapsed;
-    }
+    if (r.z <= -LAP_LENGTH && r.finishTime === null) r.finishTime = state.elapsed;
     if (r.z < p.z) playerRank += 1;
   });
 
-  // Update Traffic & Collisions
+  // Traffic
   traffic.forEach((t) => {
     if (t.launched) return;
     t.z -= t.speed * dt;
@@ -1140,38 +1186,30 @@ function update(dt) {
 
     const dx = Math.abs(p.x - t.x);
     const dz = Math.abs(p.z - t.z);
-
     if (p.y < 1.8) {
       if (dx < t.halfW + 0.65 && dz < t.halfL + 1.05) {
         if (t.type === 'scooter') {
           launchScooter(t);
         } else {
-          // Glancing bump off bus/taxi
           p.speed = Math.max(16, p.speed * 0.58);
-          p.x += p.x >= t.x ? 1.5 : -1.5;
-          p.x = THREE.MathUtils.clamp(p.x, -MAX_X, MAX_X);
+          p.x = THREE.MathUtils.clamp(p.x + (p.x >= t.x ? 1.5 : -1.5), -MAX_X, MAX_X);
           state.shake = Math.max(state.shake, 0.45);
           sound.playPothole();
-          spawnBurst(p.x, 0.9, p.z - 1, 0xfef08a, 10, 8);
+          spawnBurst(p.x, 0.9, p.z - 1, 0xffcb05, 10, 8);
           showCallout('BUMP!');
         }
-      } else if (
-        !t.passed &&
-        t.z > p.z + 1.0 &&
-        t.z < p.z + 7.5 &&
-        dx < t.halfW + 2.4 &&
-        p.speed > 26
-      ) {
+      } else if (!t.passed && t.z > p.z + 1.0 && t.z < p.z + 7.5 && dx < t.halfW + 2.4 && p.speed > 26) {
         t.passed = true;
         p.closeCuts += 1;
         p.boost = Math.min(100, p.boost + 18);
+        addCombo();
         sound.playNearMiss();
-        showCallout('CLOSE CUT! +NITRO');
+        showCallout('CLOSE CUT! +BOOST');
       }
     }
   });
 
-  // Update Airborne Scooter Projectiles
+  // Scooter projectiles
   for (let i = projectiles.length - 1; i >= 0; i--) {
     const pr = projectiles[i];
     pr.life -= dt;
@@ -1186,11 +1224,12 @@ function update(dt) {
       pr.x = THREE.MathUtils.lerp(pr.x, pr.target.x, dt * 5.2);
       if (Math.abs(pr.z - pr.target.z) < 4.5 && Math.abs(pr.x - pr.target.x) < 2.6) {
         pr.target.stunTimer = 2.5;
+        addCombo();
         sound.playExplosion();
         triggerFlash();
         state.shake = Math.max(state.shake, 0.6);
         spawnBurst(pr.target.x, 1.4, pr.target.z, 0xff7a00, 26, 16);
-        spawnBurst(pr.target.x, 1.8, pr.target.z, 0xfef08a, 16, 12);
+        spawnBurst(pr.target.x, 1.8, pr.target.z, 0xffcb05, 16, 12);
         showCallout(`${pr.target.name.toUpperCase()} STUNNED!`);
         p.boost = Math.min(100, p.boost + 24);
         scene.remove(pr.mesh);
@@ -1207,7 +1246,7 @@ function update(dt) {
     }
   }
 
-  // Update Potholes
+  // Potholes
   potholes.forEach((ph) => {
     if (ph.hit || p.y > 0.6 || p.potholeCooldown > 0) return;
     if (Math.abs(p.x - ph.x) < 1.35 && Math.abs(p.z - ph.z) < 1.65) {
@@ -1217,29 +1256,27 @@ function update(dt) {
       p.vy = 4.2;
       state.shake = Math.max(state.shake, 0.35);
       sound.playPothole();
-      spawnBurst(ph.x, 0.4, ph.z, 0x94a3b8, 12, 9);
+      spawnBurst(ph.x, 0.4, ph.z, 0xffcb05, 10, 9);
       showCallout('POTHOLE!');
     }
   });
 
-  // Update Boost Pickups
+  // Hex lightning pickups
   pickups.forEach((pk) => {
     if (pk.collected) return;
-    pk.core.rotation.y += dt * 2.8;
-    pk.ring.rotation.y -= dt * 2.0;
-    pk.group.position.y = Math.sin(state.elapsed * 4 + pk.z) * 0.16;
-    if (Math.abs(p.x - pk.x) < 1.7 && Math.abs(p.z - pk.z) < 2.2) {
+    pk.group.position.y = Math.sin(state.elapsed * 4 + pk.z) * 0.22;
+    if (Math.abs(p.x - pk.x) < 1.85 && Math.abs(p.z - pk.z) < 2.2) {
       pk.collected = true;
       pk.group.visible = false;
-      p.boost = Math.min(100, p.boost + 34);
+      p.boost = Math.min(100, p.boost + 36);
       p.speed = Math.min(62, p.speed + 6);
       sound.playPickup();
-      spawnBurst(pk.x, 1.2, pk.z, 0x22c55e, 14, 9);
-      showCallout('+NITRO CHARGE');
+      spawnBurst(pk.x, 1.5, pk.z, 0x10b981, 14, 9);
+      showCallout('+BOOST CHARGE!');
     }
   });
 
-  // Update Particles
+  // Burst particles
   for (let i = particles.length - 1; i >= 0; i--) {
     const pt = particles[i];
     pt.life -= dt;
@@ -1255,7 +1292,7 @@ function update(dt) {
     }
   }
 
-  // Dynamic chase camera
+  // Camera
   const targetFov = p.boosting ? 76 : 62 + Math.min(8, (p.speed / 60) * 8);
   camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, dt * 6);
   camera.updateProjectionMatrix();
@@ -1263,19 +1300,16 @@ function update(dt) {
   state.shake = Math.max(0, state.shake - dt * 1.9);
   const sx = (Math.random() - 0.5) * state.shake;
   const sy = (Math.random() - 0.5) * state.shake;
-  const camTargetPos = new THREE.Vector3(
-    p.x * 0.72 + sx,
-    4.1 + p.y * 0.65 + sy,
-    p.z + (p.boosting ? 9.6 : 8.5)
+  camera.position.lerp(
+    new THREE.Vector3(p.x * 0.72 + sx, 4.0 + p.y * 0.65 + sy, p.z + (p.boosting ? 9.4 : 8.2)),
+    Math.min(1, dt * 9)
   );
-  camera.position.lerp(camTargetPos, Math.min(1, dt * 9));
-  camera.lookAt(p.x * 0.5, 1.4 + p.y * 0.5, p.z - 22);
+  camera.lookAt(p.x * 0.5, 1.45 + p.y * 0.5, p.z - 22);
 
-  // Audio update
   sound.updateEngine(Math.min(1, p.speed / 55), p.boosting, true);
 
   // HUD updates
-  const kmh = Math.round(p.speed * 2.85);
+  const kmh = Math.round(p.speed * 2.45);
   hudPos.textContent = String(playerRank);
   hudTimer.textContent = formatTime(state.elapsed);
   hudSpeed.textContent = String(kmh);
@@ -1283,14 +1317,24 @@ function update(dt) {
   boostFill.style.width = `${p.boost}%`;
   boostLabel.textContent = p.boost >= 20 ? 'READY' : 'CHARGE';
 
-  const pct = THREE.MathUtils.clamp((dist / LAP_LENGTH) * 100, 0, 100);
-  progressFill.style.width = `${pct}%`;
-  progressDot.style.left = `${pct}%`;
-
-  // Finish check
-  if (dist >= LAP_LENGTH) {
-    finishRace();
+  // Rotate speedometer dial needle (0..150 km/h)
+  if (dialNeedle) {
+    const ratio = THREE.MathUtils.clamp(kmh / 150, 0, 1);
+    const angleDeg = 142 + ratio * 256;
+    const rad = (angleDeg * Math.PI) / 180;
+    dialNeedle.setAttribute('x2', String(60 + Math.cos(rad) * 38));
+    dialNeedle.setAttribute('y2', String(60 + Math.sin(rad) * 38));
   }
+
+  // Move minimap dot along Mumbai path
+  if (trackPath && minimapDot) {
+    const pct = THREE.MathUtils.clamp(dist / LAP_LENGTH, 0, 1);
+    const pt = trackPath.getPointAtLength(pct * trackLength);
+    minimapDot.setAttribute('cx', String(pt.x));
+    minimapDot.setAttribute('cy', String(pt.y));
+  }
+
+  if (dist >= LAP_LENGTH) finishRace();
 }
 
 function animate() {

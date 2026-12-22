@@ -18,71 +18,85 @@
 
     <!-- Transient center feedback -->
     <div id="zone-banner">MARINE DRIVE</div>
+    <div id="combo-badge" class="hidden">2X</div>
     <div id="callout"></div>
     <div id="countdown"></div>
 
-    <!-- In-Game HUD -->
+    <!-- In-Game HUD (Sunlit Arcade Style) -->
     <div id="hud" class="hidden">
       <div class="hud-top">
-        <div class="hud-chip pos-chip" aria-label="Race Position">
-          <span class="pos-num" id="hud-pos">6</span>
-          <span class="pos-total">/6</span>
-        </div>
-
-        <div class="progress-wrap">
-          <div class="progress-labels">
-            <span>MARINE DR</span>
-            <span>SEA LINK</span>
-            <span>FINISH</span>
+        <div class="hud-left-stack">
+          <div class="arcade-pill pos-chip" aria-label="Race Position">
+            <span class="pos-num" id="hud-pos">6</span>
+            <span class="pos-slash">/6</span>
           </div>
-          <div class="progress-track">
-            <div class="progress-fill" id="progress-fill"></div>
-            <div class="progress-dot" id="progress-dot"></div>
+          <div class="minimap-box" aria-label="Mumbai Route Progress">
+            <svg viewBox="0 0 110 76" class="minimap-svg">
+              <path id="track-path" d="M 18 62 C 12 40, 38 42, 42 28 C 46 14, 72 18, 76 34 C 80 50, 96 42, 92 18" fill="none" stroke="#fff8e7" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="0.92" />
+              <circle cx="18" cy="62" r="4" fill="#22c55e" stroke="#0d3b46" stroke-width="1.5" />
+              <circle cx="92" cy="18" r="4" fill="#ef4444" stroke="#0d3b46" stroke-width="1.5" />
+              <circle id="minimap-dot" cx="18" cy="62" r="5.5" fill="#ffcb05" stroke="#0d3b46" stroke-width="2" />
+            </svg>
           </div>
         </div>
 
-        <div class="hud-right-group">
-          <div class="hud-chip timer-chip" id="hud-timer">00:00.0</div>
-          <button class="icon-btn" id="btn-weather" type="button" title="Toggle Monsoon Rain (R)" aria-label="Toggle Rain">☀</button>
-          <button class="icon-btn" id="btn-mute" type="button" title="Mute / Unmute (M)" aria-label="Toggle Sound">🔊</button>
-          <button class="icon-btn" id="btn-pause" type="button" title="Pause (P / Esc)" aria-label="Pause Game">⏸</button>
+        <div class="hud-center-stack">
+          <button class="arcade-pause-btn" id="btn-pause" type="button" title="Pause (P / Esc)" aria-label="Pause Game">||</button>
+          <div class="mini-tools">
+            <button class="mini-icon-btn" id="btn-weather" type="button" title="Toggle Monsoon Rain (R)" aria-label="Toggle Rain">☀</button>
+            <button class="mini-icon-btn" id="btn-mute" type="button" title="Mute / Unmute (M)" aria-label="Toggle Sound">🔊</button>
+          </div>
+        </div>
+
+        <div class="hud-right-stack">
+          <div class="arcade-pill timer-chip" id="hud-timer">0:00.00</div>
+          <div class="speed-dial" aria-label="Speedometer">
+            <svg viewBox="0 0 120 120" class="dial-svg">
+              <circle cx="60" cy="60" r="55" fill="#0d3b46" stroke="#fff8e7" stroke-width="4" />
+              <circle cx="60" cy="60" r="46" fill="none" stroke="rgba(255,248,231,0.22)" stroke-width="6" stroke-dasharray="198 100" stroke-linecap="round" transform="rotate(142 60 60)" />
+              <g id="dial-ticks" stroke="#fff8e7" stroke-width="2.5"></g>
+              <line id="dial-needle" x1="60" y1="60" x2="26" y2="82" stroke="#ff5722" stroke-width="4.5" stroke-linecap="round" />
+              <circle cx="60" cy="60" r="5" fill="#fff8e7" />
+              <text id="hud-speed" x="60" y="84" text-anchor="middle" fill="#fff8e7" font-family="Barlow Condensed, sans-serif" font-weight="900" font-style="italic" font-size="30">0</text>
+              <text x="60" y="99" text-anchor="middle" fill="#fde68a" font-family="Barlow Condensed, sans-serif" font-weight="800" font-size="11" letter-spacing="1">KM/H</text>
+            </svg>
+          </div>
         </div>
       </div>
 
       <div class="hud-bottom">
-        <div class="hud-chip meter-chip">
-          <div class="speed-block">
-            <span class="speed-num" id="hud-speed">0</span>
-            <span class="speed-unit">KM/H</span>
-          </div>
-          <div class="fare-divider"></div>
-          <div class="fare-block">
-            <span class="fare-num" id="hud-fare">₹23</span>
-            <span class="fare-label">METER</span>
-          </div>
+        <div class="arcade-pill fare-pill">
+          <span class="fare-lbl">METER</span>
+          <span class="fare-val" id="hud-fare">₹23</span>
         </div>
 
-        <div class="hud-chip boost-chip">
+        <div class="arcade-pill boost-pill">
           <div class="boost-head">
             <span>NITRO</span>
-            <span class="boost-ready" id="boost-label">SPACE</span>
+            <span id="boost-label">READY</span>
           </div>
-          <div class="boost-bar">
+          <div class="boost-track">
             <div class="boost-fill" id="boost-fill"></div>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- Mobile Touch Controls -->
+    <!-- Mobile / Arcade Touch Controls -->
     <div id="touch-controls">
       <div class="touch-group">
-        <button class="touch-btn" id="touch-left" type="button" aria-label="Steer Left">◀</button>
-        <button class="touch-btn" id="touch-right" type="button" aria-label="Steer Right">▶</button>
+        <button class="touch-pad" id="touch-left" type="button" aria-label="Steer Left">‹</button>
+        <button class="touch-pad" id="touch-right" type="button" aria-label="Steer Right">›</button>
       </div>
       <div class="touch-group">
-        <button class="touch-btn horn-btn" id="touch-horn" type="button" aria-label="Horn">HORN</button>
-        <button class="touch-btn boost-btn" id="touch-boost" type="button" aria-label="Nitro Boost">NITRO</button>
+        <button class="touch-brake" id="touch-brake" type="button" aria-label="Brake">
+          <span class="brake-bars">≡</span>
+          <span>BRAKE</span>
+        </button>
+        <button class="touch-boost-circle" id="touch-boost" type="button" aria-label="Nitro Boost">
+          <span class="boost-chevrons">«</span>
+          <span>BOOST</span>
+        </button>
       </div>
     </div>
 
@@ -91,7 +105,7 @@
       <div class="hero-block">
         <div class="eyebrow">Mumbai · 1 Lap Street Race</div>
         <h1 class="game-title">METER <span class="title-accent">DOWN</span></h1>
-        <p class="hero-tagline">Marine Drive → Bandra-Worli Sea Link → Flyover Jump. Dodge BEST buses &amp; knock scooters at rivals.</p>
+        <p class="hero-tagline">Marine Drive → Bandra-Worli Sea Link → Flyover Jump. Dodge BEST buses &amp; launch twiggy/chomato scooters at rivals.</p>
       </div>
 
       <div class="start-actions">
@@ -102,7 +116,7 @@
             <button type="button" class="seg-btn" data-diff="rush">Rush Hour</button>
           </div>
           <div class="seg-group" id="weather-group" aria-label="Weather">
-            <button type="button" class="seg-btn active" data-weather="sunset">Golden Hour</button>
+            <button type="button" class="seg-btn active" data-weather="sunset">Sunlit Day</button>
             <button type="button" class="seg-btn" data-weather="monsoon">Monsoon Rain</button>
           </div>
         </div>
@@ -114,7 +128,7 @@
         <span class="ctrl-item"><kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd> Steer</span>
         <span class="ctrl-item"><kbd>↑</kbd> Gas</span>
         <span class="ctrl-item"><kbd>↓</kbd> Brake</span>
-        <span class="ctrl-item"><kbd>SPACE</kbd> Nitro</span>
+        <span class="ctrl-item"><kbd>SPACE</kbd> Boost</span>
         <span class="ctrl-item"><kbd>H</kbd> Horn</span>
         <span class="ctrl-item"><kbd>R</kbd> Rain</span>
         <span class="ctrl-item"><kbd>P</kbd> Pause</span>

@@ -13,39 +13,40 @@ function makeCanvasTexture(width, height, drawFn) {
 
 export function createRoadTexture() {
   const tex = makeCanvasTexture(512, 512, (ctx, w, h) => {
-    ctx.fillStyle = '#2c3038';
+    // Sunlit warm-grey stylized asphalt
+    ctx.fillStyle = '#5c636a';
     ctx.fillRect(0, 0, w, h);
 
-    // Asphalt grain
-    for (let i = 0; i < 6000; i++) {
+    // Fine illustrated grain speckles
+    for (let i = 0; i < 9000; i++) {
       const x = Math.random() * w;
       const y = Math.random() * h;
-      const v = 34 + Math.floor(Math.random() * 28);
-      ctx.fillStyle = `rgb(${v},${v + 2},${v + 6})`;
+      const v = 74 + Math.floor(Math.random() * 40);
+      ctx.fillStyle = `rgb(${v},${v + 2},${v + 4})`;
       ctx.fillRect(x, y, 2, 2);
     }
 
-    // Subtle tire wear bands for 5 lanes
-    ctx.fillStyle = 'rgba(18, 20, 24, 0.28)';
+    // Subtle darker tire track bands for 5 lanes
+    ctx.fillStyle = 'rgba(42, 48, 54, 0.22)';
     for (let lane = 0; lane < 5; lane++) {
       const cx = (lane + 0.5) * (w / 5);
-      ctx.fillRect(cx - 20, 0, 12, h);
-      ctx.fillRect(cx + 8, 0, 12, h);
+      ctx.fillRect(cx - 22, 0, 14, h);
+      ctx.fillRect(cx + 8, 0, 14, h);
     }
 
-    // Dashed lane lines
-    ctx.fillStyle = 'rgba(255, 248, 225, 0.72)';
+    // Crisp cream dashed lane lines
+    ctx.fillStyle = '#fef3c7';
     for (let lane = 1; lane < 5; lane++) {
-      const x = lane * (w / 5) - 3;
-      for (let y = 16; y < h; y += 96) {
-        ctx.fillRect(x, y, 6, 48);
+      const x = lane * (w / 5) - 4;
+      for (let y = 12; y < h; y += 92) {
+        ctx.fillRect(x, y, 8, 46);
       }
     }
 
-    // Yellow outer edge stripes
-    ctx.fillStyle = '#f5b700';
-    ctx.fillRect(6, 0, 10, h);
-    ctx.fillRect(w - 16, 0, 10, h);
+    // Bold cream outer edge lines
+    ctx.fillStyle = '#fef3c7';
+    ctx.fillRect(8, 0, 9, h);
+    ctx.fillRect(w - 17, 0, 9, h);
   });
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
@@ -54,156 +55,232 @@ export function createRoadTexture() {
   return tex;
 }
 
-export function createAutoMesh({ bodyColor = 0xf5b700, lowerColor = 0x181a1f, stripeColor = 0xff7a00, isPlayer = false } = {}) {
+export function createCurbTexture() {
+  const tex = makeCanvasTexture(64, 512, (ctx, w, h) => {
+    const stripe = 32;
+    for (let y = 0; y < h; y += stripe) {
+      ctx.fillStyle = (y / stripe) % 2 === 0 ? '#f5c400' : '#181c20';
+      ctx.fillRect(0, y, w, stripe);
+    }
+  });
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, 140);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+export function createZebraCrossingMesh(width = 19.2) {
+  const tex = makeCanvasTexture(512, 128, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#fff8e7';
+    const bars = 10;
+    const step = w / bars;
+    for (let i = 0; i < bars; i++) {
+      ctx.fillRect(i * step + 8, 12, step - 18, h - 24);
+    }
+  });
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(width, 5.2),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.9, depthWrite: false })
+  );
+  mesh.rotation.x = -Math.PI * 0.5;
+  mesh.position.y = 0.03;
+  return mesh;
+}
+
+export function createAutoMesh({ bodyColor = 0xffbe0b, lowerColor = 0x1b2024, stripeColor = 0xff7a00, isPlayer = false } = {}) {
   const g = new THREE.Group();
   const wheels = [];
 
-  const blackMat = new THREE.MeshStandardMaterial({ color: lowerColor, roughness: 0.35, metalness: 0.35 });
-  const yellowMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.32, metalness: 0.12 });
-  const stripeMat = new THREE.MeshStandardMaterial({ color: stripeColor, roughness: 0.35 });
+  const lowerMat = new THREE.MeshStandardMaterial({ color: lowerColor, roughness: 0.55, metalness: 0.15 });
+  const yellowMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.45, metalness: 0.05 });
+  const stripeMat = new THREE.MeshStandardMaterial({ color: stripeColor, roughness: 0.4 });
+  const bezelMat = new THREE.MeshStandardMaterial({ color: 0x3f2e1d, roughness: 0.65 });
   const glassMat = new THREE.MeshStandardMaterial({
-    color: 0xaad8e6,
-    roughness: 0.08,
-    metalness: 0.7,
+    color: 0x3b4d5f,
+    roughness: 0.18,
+    metalness: 0.6,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.88,
   });
-  const rubberMat = new THREE.MeshStandardMaterial({ color: 0x121212, roughness: 0.85 });
-  const rimMat = new THREE.MeshStandardMaterial({ color: 0xd9dde2, roughness: 0.3, metalness: 0.8 });
-  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe6e8eb, roughness: 0.2, metalness: 0.85 });
+  const rubberMat = new THREE.MeshStandardMaterial({ color: 0x16181c, roughness: 0.88 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xdde2e7, roughness: 0.35, metalness: 0.7 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe6e8eb, roughness: 0.2, metalness: 0.8 });
 
-  // Shadow/chassis body
-  const lower = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.56, 2.55), blackMat);
-  lower.position.set(0, 0.58, 0.08);
+  // Lower body block
+  const lower = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.72, 2.55), lowerMat);
+  lower.position.set(0, 0.62, 0.08);
   lower.castShadow = true;
   lower.receiveShadow = true;
   g.add(lower);
 
   // Rear fenders
-  const fenderGeo = new THREE.BoxGeometry(1.68, 0.24, 0.92);
-  const rearFender = new THREE.Mesh(fenderGeo, yellowMat);
-  rearFender.position.set(0, 0.5, 0.72);
+  const rearFender = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.28, 0.94), lowerMat);
+  rearFender.position.set(0, 0.48, 0.75);
   g.add(rearFender);
 
-  // Nose cone (front curved hood)
-  const nose = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.56, 0.65), blackMat);
+  // Front nose
+  const nose = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.6, 0.66), lowerMat);
   nose.position.set(0, 0.62, -1.16);
   nose.castShadow = true;
   g.add(nose);
 
-  const noseCap = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.59, 0.56, 12, 1, false, Math.PI * 0.5, Math.PI), yellowMat);
+  const noseCap = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.62, 0.6, 12, 1, false, Math.PI * 0.5, Math.PI), yellowMat);
   noseCap.rotation.y = Math.PI * 0.5;
   noseCap.position.set(0, 0.62, -1.42);
   g.add(noseCap);
 
-  // Painted yellow waist stripe
-  const sideStripe = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.14, 2.48), isPlayer ? yellowMat : stripeMat);
-  sideStripe.position.set(0, 0.86, 0.08);
+  // Painted waist trim
+  const sideStripe = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.14, 2.5), isPlayer ? yellowMat : stripeMat);
+  sideStripe.position.set(0, 0.95, 0.08);
   g.add(sideStripe);
 
-  // Front windshield frame & glass
-  const wsFrame = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.72, 0.09), yellowMat);
-  wsFrame.position.set(0, 1.24, -0.96);
-  wsFrame.rotation.x = 0.16;
+  // Front windshield
+  const wsFrame = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.76, 0.1), yellowMat);
+  wsFrame.position.set(0, 1.32, -0.96);
+  wsFrame.rotation.x = 0.14;
   g.add(wsFrame);
 
-  const wsGlass = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.54, 0.11), glassMat);
-  wsGlass.position.set(0, 1.24, -0.97);
-  wsGlass.rotation.x = 0.16;
+  const wsGlass = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.56, 0.12), glassMat);
+  wsGlass.position.set(0, 1.32, -0.97);
+  wsGlass.rotation.x = 0.14;
   g.add(wsGlass);
 
-  // Iconic rounded Mumbai auto canopy roof
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.18, 2.18), yellowMat);
-  roof.position.set(0, 1.66, 0.14);
-  roof.castShadow = true;
-  g.add(roof);
+  // Rounded Iconic Canopy Roof
+  const canopyBase = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.68, 2.26), yellowMat);
+  canopyBase.position.set(0, 1.32, 0.18);
+  canopyBase.castShadow = true;
+  g.add(canopyBase);
 
-  const roofTop = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.1, 1.98), yellowMat);
-  roofTop.position.set(0, 1.77, 0.14);
-  g.add(roofTop);
+  const canopyArch = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.86, 0.86, 2.26, 16, 1, false, 0, Math.PI),
+    yellowMat
+  );
+  canopyArch.rotation.z = Math.PI * 0.5;
+  canopyArch.rotation.y = Math.PI * 0.5;
+  canopyArch.scale.set(1, 0.42, 1);
+  canopyArch.position.set(0, 1.66, 0.18);
+  canopyArch.castShadow = true;
+  g.add(canopyArch);
 
-  // Rear canvas cover
-  const rearWall = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.82, 0.22), blackMat);
-  rearWall.position.set(0, 1.26, 1.2);
-  rearWall.castShadow = true;
-  g.add(rearWall);
+  // Center roof racing seam / trim
+  const seam = new THREE.Mesh(
+    new THREE.BoxGeometry(0.11, 0.06, 2.28),
+    new THREE.MeshBasicMaterial({ color: isPlayer ? 0xfff8e7 : stripeColor })
+  );
+  seam.position.set(0, 2.02, 0.18);
+  g.add(seam);
 
-  // Rear mini window
-  const rearWin = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.28, 0.25), glassMat);
-  rearWin.position.set(0, 1.38, 1.21);
+  // Rear window bezel + recessed dark glass
+  const rearBezel = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.38, 0.08), bezelMat);
+  rearBezel.position.set(0, 1.34, 1.31);
+  g.add(rearBezel);
+
+  const rearWin = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.28, 0.1), glassMat);
+  rearWin.position.set(0, 1.34, 1.32);
   g.add(rearWin);
 
-  // Vertical pillars
-  const pillarGeo = new THREE.BoxGeometry(0.08, 0.78, 0.08);
-  [
-    [-0.7, 1.26, -0.9],
-    [0.7, 1.26, -0.9],
-    [-0.72, 1.26, 0.15],
-    [0.72, 1.26, 0.15],
-  ].forEach(([px, py, pz]) => {
-    const p = new THREE.Mesh(pillarGeo, chromeMat);
-    p.position.set(px, py, pz);
-    g.add(p);
+  // Rear louvered engine vents texture (iconic look from reference!)
+  const ventTex = makeCanvasTexture(256, 160, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#0c0f12';
+    for (let i = 0; i < 6; i++) {
+      const y = 18 + i * 22;
+      ctx.fillRect(28, y, 88, 10);
+      ctx.fillRect(140, y, 88, 10);
+    }
+  });
+  const vents = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.12, 0.62),
+    new THREE.MeshBasicMaterial({ map: ventTex, transparent: true })
+  );
+  vents.position.set(0, 0.62, 1.365);
+  g.add(vents);
+
+  // Cute painted white daisy flower decals on rear lower corners
+  const flowerTex = makeCanvasTexture(64, 64, (ctx) => {
+    ctx.clearRect(0, 0, 64, 64);
+    ctx.fillStyle = '#fff8e7';
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(32 + Math.cos(a) * 14, 32 + Math.sin(a) * 14, 10, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#f59e0b';
+    ctx.beginPath();
+    ctx.arc(32, 32, 9, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  const flowerMat = new THREE.MeshBasicMaterial({ map: flowerTex, transparent: true });
+  [-0.64, 0.64].forEach((fx) => {
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.24), flowerMat);
+    fl.position.set(fx, 0.42, 1.37);
+    g.add(fl);
   });
 
-  // Interior driver silhouette
-  const torso = new THREE.Mesh(
-    new THREE.BoxGeometry(0.46, 0.52, 0.28),
-    new THREE.MeshStandardMaterial({ color: isPlayer ? 0x1e40af : 0x334155, roughness: 0.7 })
+  // Iconic bold yellow MH 01 / 2026 license plate
+  const plateTex = makeCanvasTexture(128, 72, (ctx, w, h) => {
+    ctx.fillStyle = '#ffcb05';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#181c20';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(3, 3, w - 6, h - 6);
+    ctx.fillStyle = '#181c20';
+    ctx.font = '900 28px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(isPlayer ? 'MH 01' : 'MH 02', w / 2, 32);
+    ctx.font = '800 24px sans-serif';
+    ctx.fillText('2026', w / 2, 58);
+  });
+  const plate = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.54, 0.3),
+    new THREE.MeshBasicMaterial({ map: plateTex })
   );
-  torso.position.set(0, 1.05, -0.25);
-  g.add(torso);
+  plate.position.set(0, 0.34, 1.375);
+  g.add(plate);
 
-  const head = new THREE.Mesh(
-    new THREE.SphereGeometry(0.18, 10, 10),
-    new THREE.MeshStandardMaterial({ color: 0x7c4d32, roughness: 0.8 })
-  );
-  head.position.set(0, 1.4, -0.25);
-  g.add(head);
+  // Two-tone vertical taillights (red top, amber bottom)
+  [-0.68, 0.68].forEach((tx) => {
+    const tlHousing = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.3, 0.08), lowerMat);
+    tlHousing.position.set(tx, 0.68, 1.36);
+    g.add(tlHousing);
+    const red = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.09), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+    red.position.set(tx, 0.74, 1.365);
+    g.add(red);
+    const amb = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.09), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
+    amb.position.set(tx, 0.61, 1.365);
+    g.add(amb);
+  });
 
-  // Chrome bumper
-  const bumper = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.1, 0.12), chromeMat);
+  // Round side mirrors sticking out
+  [-0.98, 0.98].forEach((mx) => {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.04, 0.04), lowerMat);
+    arm.position.set(mx * 0.88, 1.24, -0.18);
+    g.add(arm);
+    const mirror = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.04, 12), chromeMat);
+    mirror.rotation.x = Math.PI * 0.5;
+    mirror.position.set(mx, 1.24, -0.18);
+    g.add(mirror);
+  });
+
+  // Headlight & chrome bumper
+  const bumper = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.1, 0.12), chromeMat);
   bumper.position.set(0, 0.36, -1.56);
   g.add(bumper);
 
-  // Headlight
-  const hlMat = new THREE.MeshBasicMaterial({ color: 0xfff5c0 });
-  const headlight = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.08, 12), hlMat);
+  const headlight = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.14, 0.14, 0.08, 12),
+    new THREE.MeshBasicMaterial({ color: 0xfff5c0 })
+  );
   headlight.rotation.x = Math.PI * 0.5;
   headlight.position.set(0, 0.68, -1.62);
   g.add(headlight);
 
-  // Taillights
-  const tlMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
-  [-0.56, 0.56].forEach((tx) => {
-    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.08), tlMat);
-    tl.position.set(tx, 0.58, 1.38);
-    g.add(tl);
-  });
-
-  // Number plate (MH 01)
-  const plateTex = makeCanvasTexture(128, 48, (ctx, w, h) => {
-    ctx.fillStyle = '#f5b700';
-    ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#111';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(2, 2, w - 4, h - 4);
-    ctx.fillStyle = '#111';
-    ctx.font = 'bold 24px monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(isPlayer ? 'MH 01' : 'MH 02', w / 2, h / 2 + 1);
-  });
-  const plate = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.56, 0.2),
-    new THREE.MeshBasicMaterial({ map: plateTex })
-  );
-  plate.position.set(0, 0.44, 1.39);
-  g.add(plate);
-
   // Meter flag (flips down when race starts!)
   const flagPivot = new THREE.Group();
-  flagPivot.position.set(-0.78, 0.92, -0.78);
+  flagPivot.position.set(-0.88, 0.92, -0.78);
   const flagPole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.42, 6), chromeMat);
   flagPole.position.y = 0.21;
   flagPivot.add(flagPole);
@@ -215,7 +292,7 @@ export function createAutoMesh({ bodyColor = 0xf5b700, lowerColor = 0x181a1f, st
   flagPivot.add(flagPlate);
   g.add(flagPivot);
 
-  // Wheels (1 front + 2 rear)
+  // Wheels
   const wheelGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.18, 16);
   wheelGeo.rotateZ(Math.PI * 0.5);
   const hubGeo = new THREE.CylinderGeometry(0.13, 0.13, 0.2, 10);
@@ -223,8 +300,8 @@ export function createAutoMesh({ bodyColor = 0xf5b700, lowerColor = 0x181a1f, st
 
   [
     [0, 0.28, -1.25],
-    [-0.76, 0.28, 0.78],
-    [0.76, 0.28, 0.78],
+    [-0.82, 0.28, 0.78],
+    [0.82, 0.28, 0.78],
   ].forEach(([wx, wy, wz]) => {
     const wg = new THREE.Group();
     wg.position.set(wx, wy, wz);
@@ -234,38 +311,27 @@ export function createAutoMesh({ bodyColor = 0xf5b700, lowerColor = 0x181a1f, st
     wheels.push(wg);
   });
 
-  // Nitro boost flame cones
+  // Nitro boost flames
   const flameGroup = new THREE.Group();
-  const flameMat = new THREE.MeshBasicMaterial({ color: 0xff7a00, transparent: true, opacity: 0.9 });
+  const flameMat = new THREE.MeshBasicMaterial({ color: 0xff7a00, transparent: true, opacity: 0.92 });
   const coreMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.95 });
-  [-0.45, 0.45].forEach((fx) => {
-    const outer = new THREE.Mesh(new THREE.ConeGeometry(0.18, 1.15, 8), flameMat);
+  [-0.48, 0.48].forEach((fx) => {
+    const outer = new THREE.Mesh(new THREE.ConeGeometry(0.2, 1.25, 8), flameMat);
     outer.rotation.x = Math.PI * 0.5;
-    outer.position.set(fx, 0.34, 1.9);
+    outer.position.set(fx, 0.34, 1.98);
     flameGroup.add(outer);
-
-    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.7, 8), coreMat);
+    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.76, 8), coreMat);
     inner.rotation.x = Math.PI * 0.5;
-    inner.position.set(fx, 0.34, 1.72);
+    inner.position.set(fx, 0.34, 1.78);
     flameGroup.add(inner);
   });
   flameGroup.visible = false;
   g.add(flameGroup);
 
-  // Subtle player roof chevron indicator
-  if (isPlayer) {
-    const dec = new THREE.Mesh(
-      new THREE.BoxGeometry(0.42, 0.05, 0.65),
-      new THREE.MeshBasicMaterial({ color: 0xffffff })
-    );
-    dec.position.set(0, 1.84, 0.14);
-    g.add(dec);
-  }
-
-  // Ground contact shadow
+  // Soft crisp ground shadow
   const blob = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.1, 3.2),
-    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false })
+    new THREE.PlaneGeometry(2.3, 3.4),
+    new THREE.MeshBasicMaterial({ color: 0x0d1b24, transparent: true, opacity: 0.34, depthWrite: false })
   );
   blob.rotation.x = -Math.PI * 0.5;
   blob.position.y = 0.03;
@@ -276,10 +342,10 @@ export function createAutoMesh({ bodyColor = 0xf5b700, lowerColor = 0x181a1f, st
 
 export function createBestBusMesh(routeLabel = '103') {
   const g = new THREE.Group();
-  const redMat = new THREE.MeshStandardMaterial({ color: 0xc81e1e, roughness: 0.4, metalness: 0.15 });
-  const yellowMat = new THREE.MeshStandardMaterial({ color: 0xf5b700, roughness: 0.4 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1a1f28, roughness: 0.2, metalness: 0.6 });
-  const creamMat = new THREE.MeshStandardMaterial({ color: 0xfaf3e0, roughness: 0.5 });
+  const redMat = new THREE.MeshStandardMaterial({ color: 0xd92626, roughness: 0.45, metalness: 0.08 });
+  const yellowMat = new THREE.MeshStandardMaterial({ color: 0xffcb05, roughness: 0.4 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.25, metalness: 0.45 });
+  const creamMat = new THREE.MeshStandardMaterial({ color: 0xfff8e7, roughness: 0.55 });
 
   const body = new THREE.Mesh(new THREE.BoxGeometry(2.45, 2.75, 7.6), redMat);
   body.position.set(0, 1.8, 0);
@@ -287,24 +353,22 @@ export function createBestBusMesh(routeLabel = '103') {
   body.receiveShadow = true;
   g.add(body);
 
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.18, 7.5), creamMat);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.2, 7.5), creamMat);
   roof.position.set(0, 3.22, 0);
   g.add(roof);
 
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.49, 0.24, 7.64), yellowMat);
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.49, 0.26, 7.64), yellowMat);
   stripe.position.set(0, 1.48, 0);
   g.add(stripe);
 
-  // Side windows strip
   const sideWin = new THREE.Mesh(new THREE.BoxGeometry(2.48, 0.88, 6.6), darkMat);
   sideWin.position.set(0, 2.38, 0);
   g.add(sideWin);
 
-  // Front/back route board
   const boardTex = makeCanvasTexture(256, 64, (ctx, w, h) => {
-    ctx.fillStyle = '#111827';
+    ctx.fillStyle = '#0d3b46';
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#ffd33d';
+    ctx.fillStyle = '#ffcb05';
     ctx.font = 'bold 34px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -317,15 +381,12 @@ export function createBestBusMesh(routeLabel = '103') {
   board.position.set(0, 2.75, 3.82);
   g.add(board);
 
-  // Taillights
-  const tlMat = new THREE.MeshBasicMaterial({ color: 0xff3b30 });
   [-0.92, 0.92].forEach((tx) => {
-    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.2, 0.08), tlMat);
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.2, 0.08), new THREE.MeshBasicMaterial({ color: 0xff3b30 }));
     tl.position.set(tx, 0.85, 3.82);
     g.add(tl);
   });
 
-  // Wheels
   const wg = new THREE.CylinderGeometry(0.46, 0.46, 0.28, 12);
   wg.rotateZ(Math.PI * 0.5);
   const wMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 });
@@ -345,9 +406,9 @@ export function createBestBusMesh(routeLabel = '103') {
 
 export function createTaxiMesh() {
   const g = new THREE.Group();
-  const blackMat = new THREE.MeshStandardMaterial({ color: 0x15181c, roughness: 0.3, metalness: 0.35 });
-  const yellowMat = new THREE.MeshStandardMaterial({ color: 0xf5b700, roughness: 0.3, metalness: 0.15 });
-  const winMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.15, metalness: 0.7 });
+  const blackMat = new THREE.MeshStandardMaterial({ color: 0x181c20, roughness: 0.4, metalness: 0.2 });
+  const yellowMat = new THREE.MeshStandardMaterial({ color: 0xffbe0b, roughness: 0.4, metalness: 0.08 });
+  const winMat = new THREE.MeshStandardMaterial({ color: 0x2a3b4c, roughness: 0.2, metalness: 0.6 });
 
   const base = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.72, 4.1), blackMat);
   base.position.set(0, 0.64, 0);
@@ -363,23 +424,19 @@ export function createTaxiMesh() {
   glass.position.set(0, 1.28, 0.15);
   g.add(glass);
 
-  // Roof carrier
   const rack = new THREE.Mesh(
     new THREE.BoxGeometry(1.18, 0.08, 1.22),
-    new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.4, metalness: 0.7 })
+    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4, metalness: 0.6 })
   );
   rack.position.set(0, 1.68, 0.2);
   g.add(rack);
 
-  // Taillights
-  const tlMat = new THREE.MeshBasicMaterial({ color: 0xff2d2d });
   [-0.7, 0.7].forEach((tx) => {
-    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.08), tlMat);
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.08), new THREE.MeshBasicMaterial({ color: 0xff2d2d }));
     tl.position.set(tx, 0.68, 2.06);
     g.add(tl);
   });
 
-  // Wheels
   const wg = new THREE.CylinderGeometry(0.32, 0.32, 0.2, 12);
   wg.rotateZ(Math.PI * 0.5);
   const wMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 });
@@ -397,63 +454,106 @@ export function createTaxiMesh() {
   return g;
 }
 
-export function createScooterMesh(color = 0x0ea5e9) {
-  const g = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.2 });
-  const boxColors = [0xf97316, 0x10b981, 0xef4444];
-  const boxMat = new THREE.MeshStandardMaterial({
-    color: boxColors[Math.floor(Math.random() * boxColors.length)],
-    roughness: 0.4,
-  });
+const SCOOTER_BRANDS = [
+  { name: 'twiggy', boxColor: 0xf97316, jacket: 0xfb923c, helmet: 0x1e293b, body: 0x334155 },
+  { name: 'chomato', boxColor: 0xe11d48, jacket: 0xef4444, helmet: 0xf43f5e, body: 0x1f2937 },
+  { name: 'papido', boxColor: 0xfacc15, jacket: 0x1e3a8a, helmet: 0xfacc15, body: 0x1e3a8a },
+];
 
-  // Body
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.55, 1.55), bodyMat);
-  body.position.set(0, 0.52, 0);
+export function createScooterMesh() {
+  const brand = SCOOTER_BRANDS[Math.floor(Math.random() * SCOOTER_BRANDS.length)];
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: brand.body, roughness: 0.45 });
+  const jacketMat = new THREE.MeshStandardMaterial({ color: brand.jacket, roughness: 0.65 });
+  const helmetMat = new THREE.MeshStandardMaterial({ color: brand.helmet, roughness: 0.3, metalness: 0.15 });
+  const boxMat = new THREE.MeshStandardMaterial({ color: brand.boxColor, roughness: 0.4 });
+
+  // Scooter chassis
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.56, 1.58), bodyMat);
+  body.position.set(0, 0.5, 0);
   body.castShadow = true;
   g.add(body);
 
-  // Rider
-  const rider = new THREE.Mesh(
-    new THREE.BoxGeometry(0.46, 0.62, 0.34),
-    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 })
-  );
-  rider.position.set(0, 1.05, 0.05);
+  // Rider torso + shoulders
+  const rider = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.64, 0.36), jacketMat);
+  rider.position.set(0, 1.12, -0.05);
+  rider.castShadow = true;
   g.add(rider);
 
-  const helmet = new THREE.Mesh(
-    new THREE.SphereGeometry(0.18, 10, 10),
-    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25, metalness: 0.3 })
-  );
-  helmet.position.set(0, 1.48, 0.05);
+  // Helmet
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.21, 12, 10), helmetMat);
+  helmet.position.set(0, 1.58, -0.05);
+  helmet.castShadow = true;
   g.add(helmet);
 
-  // Delivery box (signals "launchable scooter!")
-  const box = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.52, 0.54), boxMat);
-  box.position.set(0, 1.02, 0.55);
+  // Branded delivery box with crisp label texture
+  const boxTex = makeCanvasTexture(256, 200, (ctx, w, h) => {
+    ctx.fillStyle = '#' + brand.boxColor.toString(16).padStart(6, '0');
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(8, 8, w - 16, h - 16);
+    ctx.fillStyle = brand.name === 'papido' ? '#1e3a8a' : '#fff8e7';
+    ctx.font = 'italic 900 54px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(brand.name, w / 2, h / 2 + 4);
+  });
+  const boxBackMat = new THREE.MeshBasicMaterial({ map: boxTex });
+  const box = new THREE.Mesh(
+    new THREE.BoxGeometry(0.84, 0.72, 0.64),
+    [boxMat, boxMat, boxMat, boxMat, boxBackMat, boxMat]
+  );
+  box.position.set(0, 1.14, 0.5);
   box.castShadow = true;
   g.add(box);
 
+  // White rear license plate
+  const plateTex = makeCanvasTexture(96, 44, (ctx, w, h) => {
+    ctx.fillStyle = '#fff8e7';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, w - 4, h - 4);
+    ctx.fillStyle = '#111';
+    ctx.font = 'bold 20px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('MH01', w / 2, h / 2 + 1);
+  });
+  const plate = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.42, 0.19),
+    new THREE.MeshBasicMaterial({ map: plateTex })
+  );
+  plate.position.set(0, 0.44, 0.8);
+  g.add(plate);
+
+  // Taillight
+  const tl = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.06), new THREE.MeshBasicMaterial({ color: 0xff3b30 }));
+  tl.position.set(0, 0.62, 0.8);
+  g.add(tl);
+
   // Wheels
-  const wg = new THREE.CylinderGeometry(0.24, 0.24, 0.14, 10);
+  const wg = new THREE.CylinderGeometry(0.26, 0.26, 0.16, 12);
   wg.rotateZ(Math.PI * 0.5);
   const wMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 });
   [
-    [0, 0.24, -0.58],
-    [0, 0.24, 0.58],
+    [0, 0.26, -0.58],
+    [0, 0.26, 0.58],
   ].forEach(([wx, wy, wz]) => {
     const m = new THREE.Mesh(wg, wMat);
     m.position.set(wx, wy, wz);
     g.add(m);
   });
 
-  // Glowing target ring underneath so players recognize they can launch scooters
-  const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.62, 0.8, 18),
-    new THREE.MeshBasicMaterial({ color: 0xffb703, side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
+  // Ground shadow
+  const blob = new THREE.Mesh(
+    new THREE.CircleGeometry(0.9, 14),
+    new THREE.MeshBasicMaterial({ color: 0x0d1b24, transparent: true, opacity: 0.3, depthWrite: false })
   );
-  ring.rotation.x = -Math.PI * 0.5;
-  ring.position.y = 0.05;
-  g.add(ring);
+  blob.rotation.x = -Math.PI * 0.5;
+  blob.position.y = 0.03;
+  g.add(blob);
 
   return g;
 }
@@ -461,61 +561,235 @@ export function createScooterMesh(color = 0x0ea5e9) {
 export function createPotholeMesh() {
   const g = new THREE.Group();
   const outer = new THREE.Mesh(
-    new THREE.CircleGeometry(1.18, 12),
-    new THREE.MeshBasicMaterial({ color: 0x1b1e23 })
+    new THREE.CircleGeometry(1.22, 12),
+    new THREE.MeshBasicMaterial({ color: 0x26292d })
   );
   outer.rotation.x = -Math.PI * 0.5;
   outer.position.y = 0.02;
   g.add(outer);
 
   const puddle = new THREE.Mesh(
-    new THREE.CircleGeometry(0.76, 12),
-    new THREE.MeshStandardMaterial({ color: 0x26323f, roughness: 0.15, metalness: 0.8 })
+    new THREE.CircleGeometry(0.8, 12),
+    new THREE.MeshStandardMaterial({ color: 0x3b4d5c, roughness: 0.18, metalness: 0.75 })
   );
   puddle.rotation.x = -Math.PI * 0.5;
   puddle.position.y = 0.03;
   g.add(puddle);
 
   const rim = new THREE.Mesh(
-    new THREE.RingGeometry(1.06, 1.24, 14),
-    new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide, transparent: true, opacity: 0.5 })
+    new THREE.RingGeometry(1.08, 1.28, 14),
+    new THREE.MeshBasicMaterial({ color: 0xffcb05, side: THREE.DoubleSide, transparent: true, opacity: 0.8 })
   );
   rim.rotation.x = -Math.PI * 0.5;
   rim.position.y = 0.035;
   g.add(rim);
+
+  // Floating yellow warning triangle billboard above pothole!
+  const triTex = makeCanvasTexture(128, 128, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    ctx.beginPath();
+    ctx.moveTo(w / 2, 12);
+    ctx.lineTo(w - 12, h - 14);
+    ctx.lineTo(12, h - 14);
+    ctx.closePath();
+    ctx.fillStyle = '#ffcb05';
+    ctx.fill();
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = '#181c20';
+    ctx.stroke();
+    ctx.fillStyle = '#181c20';
+    ctx.font = '900 66px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('!', w / 2, h - 30);
+  });
+  const warn = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.1, 1.1),
+    new THREE.MeshBasicMaterial({ map: triTex, transparent: true, side: THREE.DoubleSide })
+  );
+  warn.position.set(0, 1.4, 0);
+  g.add(warn);
 
   return g;
 }
 
 export function createBoostPickupMesh() {
   const g = new THREE.Group();
-  const core = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.55, 0),
-    new THREE.MeshStandardMaterial({
-      color: 0x22c55e,
-      emissive: 0x16a34a,
-      emissiveIntensity: 0.8,
-      roughness: 0.15,
-      metalness: 0.4,
-    })
-  );
-  core.position.y = 1.05;
-  g.add(core);
+  // Hexagonal Emerald Lightning emblem matching the arcade style!
+  const hexTex = makeCanvasTexture(256, 256, (ctx, w, h) => {
+    const cx = w / 2;
+    const cy = h / 2;
+    const drawHex = (r, fill, stroke, lw) => {
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i - Math.PI / 2;
+        const x = cx + Math.cos(a) * r;
+        const y = cy + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      if (fill) {
+        ctx.fillStyle = fill;
+        ctx.fill();
+      }
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = lw;
+        ctx.stroke();
+      }
+    };
+    drawHex(112, '#0d3b46', '#ffcb05', 14);
+    drawHex(92, '#10b981', '#fff8e7', 8);
 
-  const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(0.82, 0.07, 8, 22),
-    new THREE.MeshBasicMaterial({ color: 0xfef08a })
-  );
-  ring.position.y = 1.05;
-  g.add(ring);
+    // Crisp lightning bolt
+    ctx.beginPath();
+    ctx.moveTo(cx + 12, cy - 58);
+    ctx.lineTo(cx - 32, cy + 8);
+    ctx.lineTo(cx + 2, cy + 8);
+    ctx.lineTo(cx - 16, cy + 60);
+    ctx.lineTo(cx + 34, cy - 10);
+    ctx.lineTo(cx, cy - 10);
+    ctx.closePath();
+    ctx.fillStyle = '#fff8e7';
+    ctx.fill();
+    ctx.strokeStyle = '#0d3b46';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+  });
 
-  return { group: g, core, ring };
+  const badge = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.15, 2.15),
+    new THREE.MeshBasicMaterial({ map: hexTex, transparent: true, side: THREE.DoubleSide })
+  );
+  badge.position.y = 1.65;
+  g.add(badge);
+
+  return { group: g, core: badge, ring: badge };
+}
+
+export function createBuntingMesh(width = 23) {
+  const g = new THREE.Group();
+  const rope = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.05, 0.05, width, 6),
+    new THREE.MeshBasicMaterial({ color: 0x262626 })
+  );
+  rope.rotation.z = Math.PI * 0.5;
+  rope.position.set(0, 7.6, 0);
+  g.add(rope);
+
+  const colors = [0xe11d48, 0xffcb05, 0x0d9488, 0xf97316, 0xfff8e7];
+  const count = 14;
+  const flagGeo = new THREE.ConeGeometry(0.45, 0.95, 3);
+  flagGeo.rotateX(Math.PI);
+  for (let i = 0; i < count; i++) {
+    const t = i / (count - 1);
+    const fx = -width / 2 + 1.2 + t * (width - 2.4);
+    const sag = Math.sin(t * Math.PI) * 0.95;
+    const fl = new THREE.Mesh(
+      flagGeo,
+      new THREE.MeshBasicMaterial({ color: colors[i % colors.length], side: THREE.DoubleSide })
+    );
+    fl.position.set(fx, 7.15 - sag, 0);
+    g.add(fl);
+  }
+  return g;
+}
+
+export function createMarketStallMesh(stripeColor = 0xdc2626) {
+  const g = new THREE.Group();
+  const awningTex = makeCanvasTexture(256, 128, (ctx, w, h) => {
+    const col = '#' + stripeColor.toString(16).padStart(6, '0');
+    const stripes = 8;
+    const sw = w / stripes;
+    for (let i = 0; i < stripes; i++) {
+      ctx.fillStyle = i % 2 === 0 ? col : '#fff8e7';
+      ctx.fillRect(i * sw, 0, sw, h);
+    }
+  });
+  const awning = new THREE.Mesh(
+    new THREE.BoxGeometry(4.6, 0.18, 9.5),
+    new THREE.MeshStandardMaterial({ map: awningTex, roughness: 0.7 })
+  );
+  awning.position.set(0, 3.2, 0);
+  awning.rotation.z = 0.22;
+  g.add(awning);
+
+  // Flower baskets underneath
+  const flowerColors = [0xf59e0b, 0xec4899, 0xfef08a, 0xf97316];
+  for (let bz = -3.4; bz <= 3.4; bz += 1.7) {
+    const basket = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.62, 0.45, 0.55, 8),
+      new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.9 })
+    );
+    basket.position.set(-1.1, 0.5, bz);
+    g.add(basket);
+    const blooms = new THREE.Mesh(
+      new THREE.SphereGeometry(0.58, 8, 6),
+      new THREE.MeshStandardMaterial({ color: flowerColors[Math.floor(Math.random() * flowerColors.length)], roughness: 0.8 })
+    );
+    blooms.position.set(-1.1, 0.95, bz);
+    blooms.scale.y = 0.65;
+    g.add(blooms);
+  }
+  return g;
+}
+
+export function createTrafficSignalMesh() {
+  const g = new THREE.Group();
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.5 });
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 7.6, 8), poleMat);
+  pole.position.set(0, 3.8, 0);
+  g.add(pole);
+
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.22, 0.22), poleMat);
+  arm.position.set(-2.6, 7.1, 0);
+  g.add(arm);
+
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.58, 1.5, 0.42), poleMat);
+  box.position.set(-4.2, 6.2, 0);
+  g.add(box);
+
+  [
+    [6.65, 0xef4444],
+    [6.2, 0xf59e0b],
+    [5.75, 0x22c55e],
+  ].forEach(([ly, col]) => {
+    const bulb = new THREE.Mesh(new THREE.CircleGeometry(0.17, 10), new THREE.MeshBasicMaterial({ color: col }));
+    bulb.position.set(-4.2, ly, 0.22);
+    g.add(bulb);
+  });
+  return g;
+}
+
+export function createChevronSignMesh() {
+  const tex = makeCanvasTexture(256, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#ffcb05';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#0d3b46';
+    for (let x = 20; x < w; x += 82) {
+      ctx.beginPath();
+      ctx.moveTo(x, 12);
+      ctx.lineTo(x + 42, 12);
+      ctx.lineTo(x + 70, h / 2);
+      ctx.lineTo(x + 42, h - 12);
+      ctx.lineTo(x, h - 12);
+      ctx.lineTo(x + 28, h / 2);
+      ctx.closePath();
+      ctx.fill();
+    }
+  });
+  const m = new THREE.Mesh(
+    new THREE.BoxGeometry(2.6, 1.15, 0.16),
+    new THREE.MeshBasicMaterial({ map: tex })
+  );
+  m.position.y = 1.2;
+  return m;
 }
 
 export function createPalmTreeMesh(scale = 1) {
   const g = new THREE.Group();
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4f3a, roughness: 0.9 });
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.7, side: THREE.DoubleSide });
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x7c5338, roughness: 0.9 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x2a8c4a, roughness: 0.72, side: THREE.DoubleSide });
 
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.36, 7.5, 7), trunkMat);
   trunk.position.y = 3.75;
@@ -537,7 +811,7 @@ export function createPalmTreeMesh(scale = 1) {
 
 export function createGantrySign(topLine, bottomLine, width = 22) {
   const g = new THREE.Group();
-  const steelMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.4, metalness: 0.7 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.4, metalness: 0.6 });
 
   [-width / 2, width / 2].forEach((px) => {
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 8.6, 8), steelMat);
@@ -551,16 +825,16 @@ export function createGantrySign(topLine, bottomLine, width = 22) {
   g.add(bar);
 
   const signTex = makeCanvasTexture(1024, 220, (ctx, w, h) => {
-    ctx.fillStyle = '#0f6a43';
+    ctx.fillStyle = '#0d5c46';
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#ffffff';
+    ctx.strokeStyle = '#fff8e7';
     ctx.lineWidth = 10;
     ctx.strokeRect(12, 12, w - 24, h - 24);
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = '#fff8e7';
     ctx.textAlign = 'center';
     ctx.font = 'bold 58px sans-serif';
     ctx.fillText(topLine, w / 2, 92);
-    ctx.fillStyle = '#fde047';
+    ctx.fillStyle = '#ffcb05';
     ctx.font = 'bold 64px sans-serif';
     ctx.fillText(bottomLine, w / 2, 168);
   });
@@ -576,7 +850,7 @@ export function createGantrySign(topLine, bottomLine, width = 22) {
 
 export function createFinishArch(width = 21) {
   const g = new THREE.Group();
-  const poleMat = new THREE.MeshStandardMaterial({ color: 0x181a1f, roughness: 0.4 });
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x0d3b46, roughness: 0.4 });
   [-width / 2, width / 2].forEach((px) => {
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.44, 10, 10), poleMat);
     pole.position.set(px, 5, 0);
@@ -587,13 +861,16 @@ export function createFinishArch(width = 21) {
     const sq = 32;
     for (let y = 0; y < h; y += sq) {
       for (let x = 0; x < w; x += sq) {
-        ctx.fillStyle = (x / sq + y / sq) % 2 === 0 ? '#111111' : '#ffffff';
+        ctx.fillStyle = (x / sq + y / sq) % 2 === 0 ? '#0d3b46' : '#fff8e7';
         ctx.fillRect(x, y, sq, sq);
       }
     }
-    ctx.fillStyle = '#f5b700';
-    ctx.fillRect(w * 0.22, h * 0.22, w * 0.56, h * 0.56);
-    ctx.fillStyle = '#111111';
+    ctx.fillStyle = '#ffcb05';
+    ctx.fillRect(w * 0.22, h * 0.2, w * 0.56, h * 0.6);
+    ctx.strokeStyle = '#0d3b46';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(w * 0.22, h * 0.2, w * 0.56, h * 0.6);
+    ctx.fillStyle = '#0d3b46';
     ctx.font = '900 46px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -611,51 +888,40 @@ export function createFinishArch(width = 21) {
 
 export function createGatewayOfIndiaMesh() {
   const g = new THREE.Group();
-  const stoneMat = new THREE.MeshStandardMaterial({ color: 0xd4a56a, roughness: 0.78, metalness: 0.05 });
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0xd9a86c, roughness: 0.78, metalness: 0.04 });
   const trimMat = new THREE.MeshStandardMaterial({ color: 0xb68149, roughness: 0.75 });
   const darkArchMat = new THREE.MeshStandardMaterial({ color: 0x3b2a1a, roughness: 0.9 });
 
-  // Stone quay plinth
   const plinth = new THREE.Mesh(new THREE.BoxGeometry(36, 1.8, 18), trimMat);
   plinth.position.set(0, 0.9, 0);
   g.add(plinth);
 
-  // Left & right main piers forming central triumphal arch
   [-9.5, 9.5].forEach((px) => {
     const pier = new THREE.Mesh(new THREE.BoxGeometry(8.5, 19, 10), stoneMat);
     pier.position.set(px, 11.3, 0);
     pier.castShadow = true;
     g.add(pier);
-
-    // Side mini arch recesses
     const recess = new THREE.Mesh(new THREE.BoxGeometry(3.4, 9.5, 10.4), darkArchMat);
     recess.position.set(px, 8.2, 0);
     g.add(recess);
   });
 
-  // Central vaulted lintel & upper gallery
   const upperBlock = new THREE.Mesh(new THREE.BoxGeometry(27.6, 7.6, 10.2), stoneMat);
   upperBlock.position.set(0, 21.8, 0);
   upperBlock.castShadow = true;
   g.add(upperBlock);
 
-  // Arch curve cap
-  const archRing = new THREE.Mesh(
-    new THREE.TorusGeometry(5.2, 1.15, 8, 24, Math.PI),
-    trimMat
-  );
+  const archRing = new THREE.Mesh(new THREE.TorusGeometry(5.2, 1.15, 8, 24, Math.PI), trimMat);
   archRing.position.set(0, 14.5, 4.9);
   g.add(archRing);
   const archRingBack = archRing.clone();
   archRingBack.position.z = -4.9;
   g.add(archRingBack);
 
-  // Cornice band
   const cornice = new THREE.Mesh(new THREE.BoxGeometry(29.2, 1.3, 11.4), trimMat);
   cornice.position.set(0, 25.8, 0);
   g.add(cornice);
 
-  // Central Indo-Saracenic dome
   const dome = new THREE.Mesh(
     new THREE.SphereGeometry(5.6, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.55),
     trimMat
@@ -666,7 +932,6 @@ export function createGatewayOfIndiaMesh() {
   finial.position.set(0, 32.8, 0);
   g.add(finial);
 
-  // Four corner turrets with mini domes
   [
     [-12.2, -4.4],
     [12.2, -4.4],
@@ -684,37 +949,26 @@ export function createGatewayOfIndiaMesh() {
     g.add(spike);
   });
 
-  // Warm accent light glow under arch
-  const glow = new THREE.Mesh(
-    new THREE.PlaneGeometry(9.5, 12),
-    new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.2, side: THREE.DoubleSide })
-  );
-  glow.position.set(0, 9.2, 0);
-  g.add(glow);
-
   return g;
 }
 
 export function createCstStationMesh() {
   const g = new THREE.Group();
-  const sandMat = new THREE.MeshStandardMaterial({ color: 0xc98863, roughness: 0.72 });
-  const creamMat = new THREE.MeshStandardMaterial({ color: 0xf2dfc8, roughness: 0.68 });
-  const domeMat = new THREE.MeshStandardMaterial({ color: 0x8b4c39, roughness: 0.6 });
-  const glowWinMat = new THREE.MeshBasicMaterial({ color: 0xffdfa0 });
+  const sandMat = new THREE.MeshStandardMaterial({ color: 0xcc8c66, roughness: 0.72 });
+  const creamMat = new THREE.MeshStandardMaterial({ color: 0xf7e6d0, roughness: 0.68 });
+  const domeMat = new THREE.MeshStandardMaterial({ color: 0x914c38, roughness: 0.6 });
+  const glowWinMat = new THREE.MeshBasicMaterial({ color: 0xffe4a3 });
 
-  // Grand Gothic horizontal wing
   const wing = new THREE.Mesh(new THREE.BoxGeometry(58, 16, 14), sandMat);
   wing.position.set(0, 8, 0);
   g.add(wing);
 
-  // Cream cornice trim lines
   [6.5, 11.8, 16.2].forEach((hy) => {
     const band = new THREE.Mesh(new THREE.BoxGeometry(58.8, 0.75, 14.6), creamMat);
     band.position.set(0, hy, 0);
     g.add(band);
   });
 
-  // Glowing arched window rows
   for (let wx = -24; wx <= 24; wx += 6) {
     if (Math.abs(wx) < 5) continue;
     const win = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3.6, 14.4), glowWinMat);
@@ -722,7 +976,6 @@ export function createCstStationMesh() {
     g.add(win);
   }
 
-  // Central octagonal tower base + grand ribbed dome
   const baseTower = new THREE.Mesh(new THREE.CylinderGeometry(8.2, 9.2, 12, 8), creamMat);
   baseTower.position.set(0, 21.5, 0);
   g.add(baseTower);
@@ -738,7 +991,6 @@ export function createCstStationMesh() {
   spire.position.set(0, 38.2, 0);
   g.add(spire);
 
-  // Flanking Gothic spires/turrets
   [-24, -12, 12, 24].forEach((sx, idx) => {
     const h = idx === 1 || idx === 2 ? 25 : 22;
     const t = new THREE.Mesh(new THREE.BoxGeometry(4.2, h, 4.2), sandMat);
@@ -752,4 +1004,3 @@ export function createCstStationMesh() {
 
   return g;
 }
-
