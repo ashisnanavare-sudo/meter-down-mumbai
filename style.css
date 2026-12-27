@@ -860,3 +860,177 @@ kbd {
     min-width: 120px;
   }
 }
+
+/* === Title Music Button === */
+.title-music-btn {
+  position: fixed;
+  top: 18px;
+  right: 18px;
+  z-index: 25;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 3px solid var(--cream);
+  background: var(--teal);
+  color: var(--cream);
+  font-size: 1.45rem;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 4px 0 var(--teal-dark);
+  transition: transform 0.12s ease, background 0.14s ease;
+}
+
+.title-music-btn.active {
+  background: var(--peeli);
+  color: var(--teal-dark);
+}
+
+.title-music-btn:active {
+  transform: translateY(2px);
+}
+
+/* === 6-Segment Chevron Boost Bar === */
+.boost-key {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 800;
+  background: var(--cream);
+  color: var(--teal-dark);
+  padding: 1px 5px;
+  border-radius: 4px;
+  margin-right: 4px;
+}
+
+.boost-chevrons-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  padding: 2px 6px;
+  border-radius: 99px;
+  background: rgba(8, 38, 46, 0.72);
+  border: 1.5px solid rgba(255, 248, 231, 0.45);
+}
+
+.b-chev {
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 900;
+  line-height: 0.8;
+  color: rgba(255, 248, 231, 0.2);
+  transition: color 0.12s ease, transform 0.12s ease;
+}
+
+.b-chev.active {
+  color: #2dd4bf;
+  text-shadow: 0 0 8px rgba(45, 212, 191, 0.55);
+}
+
+.sr-only-bar {
+  display: none;
+}
+
+/* === Cream Pause Modal Card (matching meterdown.dhaiwat.com) === */
+.cream-modal {
+  width: min(460px, 100%);
+  background: #fff6dc;
+  color: var(--teal-dark);
+  border: 4px solid var(--teal);
+  border-radius: 18px;
+  padding: 28px 24px 22px;
+  text-align: center;
+  box-shadow: 0 10px 0 var(--teal), 0 24px 48px rgba(0, 0, 0, 0.45);
+}
+
+.cream-heading {
+  font-family: var(--font-display);
+  font-size: 3rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  line-height: 0.95;
+  color: var(--teal);
+}
+
+.pause-keys {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 14px;
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--teal);
+}
+
+.pk {
+  background: #fffdf5;
+  color: var(--teal-dark);
+  border: 2px solid var(--teal);
+  box-shadow: 0 2px 0 var(--teal);
+  margin-right: 4px;
+}
+
+.music-pill-btn {
+  margin-top: 18px;
+  border: 2.5px solid var(--teal-dark);
+  background: #64748b;
+  color: var(--cream);
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  padding: 7px 22px;
+  border-radius: 99px;
+  cursor: pointer;
+  box-shadow: 0 3px 0 var(--teal-dark);
+}
+
+.music-pill-btn.active {
+  background: var(--teal);
+  color: var(--peeli-bright);
+}
+
+.pause-btn-row {
+  margin-top: 18px;
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.btn-resume-gold {
+  border: 2.5px solid var(--teal-dark);
+  background: var(--peeli);
+  color: var(--teal-dark);
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  padding: 10px 26px;
+  border-radius: 10px;
+  cursor: pointer;
+  box-shadow: 0 4px 0 var(--teal-dark);
+}
+
+.btn-teal-action {
+  border: 2.5px solid var(--teal-dark);
+  background: var(--teal);
+  color: var(--cream);
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  padding: 10px 22px;
+  border-radius: 10px;
+  cursor: pointer;
+  box-shadow: 0 4px 0 var(--teal-dark);
+}
+
+.audio-note {
+  margin-top: 14px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: rgba(13, 59, 70, 0.72);
+}

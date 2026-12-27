@@ -5,6 +5,8 @@ export class SoundEngine {
     this.muted = false;
     this.engineOsc = null;
     this.engineSub = null;
+    this.engineLfo = null;
+    this.engineFilter = null;
     this.engineGain = null;
     this.noiseBuffer = null;
     this.initialized = false;
@@ -12,6 +14,7 @@ export class SoundEngine {
     this.musicStep = 0;
     this.musicRoute = 'coastal';
     this.musicPlaying = false;
+    this.musicEnabled = true;
     this.musicGain = null;
   }
 
@@ -36,10 +39,11 @@ export class SoundEngine {
       data[i] = Math.random() * 2 - 1;
     }
 
-    // Continuous auto-rickshaw engine hum
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = 340;
+    // Realistic 2-stroke Bajaj RE auto-rickshaw engine chatter
+    this.engineFilter = this.ctx.createBiquadFilter();
+    this.engineFilter.type = 'bandpass';
+    this.engineFilter.frequency.value = 280;
+    this.engineFilter.Q.value = 1.6;
 
     this.engineGain = this.ctx.createGain();
     this.engineGain.gain.value = 0.0;
@@ -49,19 +53,29 @@ export class SoundEngine {
     this.engineOsc.frequency.value = 54;
 
     this.engineSub = this.ctx.createOscillator();
-    this.engineSub.type = 'triangle';
+    this.engineSub.type = 'square';
     this.engineSub.frequency.value = 27;
 
-    this.engineOsc.connect(filter);
-    this.engineSub.connect(filter);
-    filter.connect(this.engineGain);
+    // LFO creates the unmistakable phut-phut-phut 2-stroke cylinder firing pulse
+    this.engineLfo = this.ctx.createOscillator();
+    this.engineLfo.type = 'sine';
+    this.engineLfo.frequency.value = 14;
+    const lfoDepth = this.ctx.createGain();
+    lfoDepth.gain.value = 140;
+    this.engineLfo.connect(lfoDepth);
+    lfoDepth.connect(this.engineFilter.frequency);
+
+    this.engineOsc.connect(this.engineFilter);
+    this.engineSub.connect(this.engineFilter);
+    this.engineFilter.connect(this.engineGain);
     this.engineGain.connect(this.ctx.destination);
 
     this.engineOsc.start();
     this.engineSub.start();
+    this.engineLfo.start();
 
     this.musicGain = this.ctx.createGain();
-    this.musicGain.gain.value = this.muted ? 0 : 0.22;
+    this.musicGain.gain.value = this.muted || !this.musicEnabled ? 0 : 0.22;
     this.musicGain.connect(this.ctx.destination);
   }
 
@@ -71,13 +85,25 @@ export class SoundEngine {
       this.engineGain.gain.setTargetAtTime(m ? 0 : 0.05, this.ctx.currentTime, 0.05);
     }
     if (this.musicGain && this.ctx) {
-      this.musicGain.gain.setTargetAtTime(m ? 0 : 0.22, this.ctx.currentTime, 0.06);
+      this.musicGain.gain.setTargetAtTime(m || !this.musicEnabled ? 0 : 0.22, this.ctx.currentTime, 0.06);
     }
   }
 
   toggleMute() {
     this.setMuted(!this.muted);
     return this.muted;
+  }
+
+  toggleMusic() {
+    this.musicEnabled = !this.musicEnabled;
+    if (this.musicGain && this.ctx) {
+      this.musicGain.gain.setTargetAtTime(this.muted || !this.musicEnabled ? 0 : 0.22, this.ctx.currentTime, 0.06);
+    }
+    if (this.musicEnabled) {
+      this.init();
+      this.startMusic();
+    }
+    return this.musicEnabled;
   }
 
   updateEngine(speedRatio, boosting, active) {
@@ -87,10 +113,16 @@ export class SoundEngine {
       this.engineGain.gain.setTargetAtTime(0, now, 0.08);
       return;
     }
-    const baseFreq = 48 + speedRatio * 105 + (boosting ? 42 : 0);
-    this.engineOsc.frequency.setTargetAtTime(baseFreq, now, 0.06);
-    this.engineSub.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.06);
-    const vol = 0.035 + speedRatio * 0.032 + (boosting ? 0.025 : 0);
+    const baseFreq = 46 + speedRatio * 112 + (boosting ? 46 : 0);
+    this.engineOsc.frequency.setTargetAtTime(baseFreq, now, 0.05);
+    this.engineSub.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.05);
+    if (this.engineLfo) {
+      this.engineLfo.frequency.setTargetAtTime(11 + speedRatio * 24 + (boosting ? 10 : 0), now, 0.06);
+    }
+    if (this.engineFilter) {
+      this.engineFilter.frequency.setTargetAtTime(240 + speedRatio * 420 + (boosting ? 220 : 0), now, 0.06);
+    }
+    const vol = 0.042 + speedRatio * 0.036 + (boosting ? 0.028 : 0);
     this.engineGain.gain.setTargetAtTime(vol, now, 0.06);
   }
 
@@ -267,10 +299,10 @@ export class SoundEngine {
   }
 
   startMusic() {
-    if (!this.initialized || !this.ctx || this.musicPlaying) return;
+    if (!this.initialized || !this.ctx || this.musicPlaying || !this.musicEnabled) return;
     this.musicPlaying = true;
     if (this.musicGain) {
-      this.musicGain.gain.setTargetAtTime(this.muted ? 0 : 0.22, this.ctx.currentTime, 0.06);
+      this.musicGain.gain.setTargetAtTime(this.muted || !this.musicEnabled ? 0 : 0.22, this.ctx.currentTime, 0.06);
     }
     const stepMs = 117; // ~128 BPM 16th-note arcade groove
     this.musicTimer = setInterval(() => this.playMusicStep(), stepMs);
@@ -285,7 +317,7 @@ export class SoundEngine {
   }
 
   playMusicStep() {
-    if (!this.musicPlaying || !this.ctx || !this.musicGain || this.muted) return;
+    if (!this.musicPlaying || !this.ctx || !this.musicGain || this.muted || !this.musicEnabled) return;
     const now = this.ctx.currentTime;
     const step = this.musicStep % 32;
     this.musicStep += 1;

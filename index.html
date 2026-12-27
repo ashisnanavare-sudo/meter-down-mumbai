@@ -34,8 +34,8 @@
       <div class="hud-top">
         <div class="hud-left-stack">
           <div class="arcade-pill pos-chip" aria-label="Race Position">
-            <span class="pos-num" id="hud-pos">6</span>
-            <span class="pos-slash">/6</span>
+            <span class="pos-num" id="hud-pos">11</span>
+            <span class="pos-slash">/11</span>
           </div>
           <div class="minimap-box" aria-label="Mumbai Route Progress">
             <svg viewBox="0 0 110 76" class="minimap-svg">
@@ -79,10 +79,19 @@
 
         <div class="arcade-pill boost-pill">
           <div class="boost-head">
-            <span>NITRO</span>
+            <span class="boost-key">SPACE</span>
+            <span>BOOST</span>
             <span id="boost-label">READY</span>
           </div>
-          <div class="boost-track">
+          <div class="boost-chevrons-bar" id="boost-chevrons">
+            <span class="b-chev active">›</span>
+            <span class="b-chev active">›</span>
+            <span class="b-chev active">›</span>
+            <span class="b-chev">›</span>
+            <span class="b-chev">›</span>
+            <span class="b-chev">›</span>
+          </div>
+          <div class="boost-track sr-only-bar">
             <div class="boost-fill" id="boost-fill"></div>
           </div>
         </div>
@@ -109,6 +118,7 @@
 
     <!-- Start Overlay -->
     <div class="overlay" id="start-overlay">
+      <button class="title-music-btn active" id="btn-music-title" type="button" title="Toggle Music" aria-label="Toggle Music" aria-pressed="true">♪</button>
       <div class="hero-block">
         <div class="eyebrow">Mumbai · 1 Lap Street Race</div>
         <h1 class="game-title">METER <span class="title-accent">DOWN</span></h1>
@@ -148,15 +158,25 @@
       </div>
     </div>
 
-    <!-- Pause Overlay -->
+    <!-- Pause Overlay (Cream Arcade Card matching reference) -->
     <div class="overlay modal-backdrop hidden" id="pause-overlay">
-      <div class="modal-panel">
-        <h2 class="modal-heading">PAUSED</h2>
-        <p class="modal-sub">Chai break at Marine Drive.</p>
-        <div class="modal-actions">
-          <button class="btn-primary" id="btn-resume" type="button">Resume</button>
-          <button class="btn-secondary" id="btn-restart-pause" type="button">Restart Lap</button>
+      <div class="cream-modal">
+        <h2 class="cream-heading">PAUSED</h2>
+        <div class="pause-keys">
+          <span><kbd class="pk">↑</kbd> GAS</span>
+          <span><kbd class="pk">↓</kbd> BRAKE</span>
+          <span><kbd class="pk">← →</kbd> STEER</span>
+          <span><kbd class="pk">SPACE</kbd> BOOST</span>
+          <span><kbd class="pk">H</kbd> HORN</span>
+          <span><kbd class="pk">M</kbd> MUTE</span>
         </div>
+        <button class="music-pill-btn active" id="btn-music-pause" type="button">MUSIC ON</button>
+        <div class="pause-btn-row">
+          <button class="btn-resume-gold" id="btn-resume" type="button">RESUME</button>
+          <button class="btn-teal-action" id="btn-restart-pause" type="button">RESTART</button>
+          <button class="btn-teal-action" id="btn-menu-pause" type="button">MENU</button>
+        </div>
+        <p class="audio-note">Built-in royalty-free 2-stroke Bajaj RE engine &amp; Mumbai street beats</p>
       </div>
     </div>
 

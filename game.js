@@ -135,11 +135,16 @@ const DIFFICULTIES = {
 };
 
 const RIVAL_DEFS = [
-  { name: 'Raju Bhai', stripe: 0xef4444, startZ: -12, lane: 0, baseSpeed: 39.5 },
-  { name: 'Pintya', stripe: 0x0ea5e9, startZ: -20, lane: 1, baseSpeed: 41.2 },
-  { name: 'Chhotu', stripe: 0x22c55e, startZ: -28, lane: 2, baseSpeed: 42.5 },
-  { name: 'Anna', stripe: 0xa855f7, startZ: -36, lane: 3, baseSpeed: 43.8 },
-  { name: 'Sallu', stripe: 0xf97316, startZ: -44, lane: 4, baseSpeed: 45.0 },
+  { name: 'Raju Bhai', stripe: 0xef4444, startZ: -10, lane: 0, baseSpeed: 37.5 },
+  { name: 'Pintya', stripe: 0x0ea5e9, startZ: -17, lane: 1, baseSpeed: 38.6 },
+  { name: 'Chhotu', stripe: 0x22c55e, startZ: -24, lane: 2, baseSpeed: 39.8 },
+  { name: 'Anna', stripe: 0xa855f7, startZ: -31, lane: 3, baseSpeed: 40.8 },
+  { name: 'Sallu', stripe: 0xf97316, startZ: -38, lane: 4, baseSpeed: 41.6 },
+  { name: 'Bablu', stripe: 0xec4899, startZ: -46, lane: 1, baseSpeed: 42.4 },
+  { name: 'Mangesh', stripe: 0x14b8a6, startZ: -54, lane: 3, baseSpeed: 43.2 },
+  { name: 'Rocky', stripe: 0xeab308, startZ: -62, lane: 0, baseSpeed: 43.8 },
+  { name: 'Kiran', stripe: 0x6366f1, startZ: -70, lane: 2, baseSpeed: 44.4 },
+  { name: 'Vicky', stripe: 0xdc2626, startZ: -78, lane: 4, baseSpeed: 45.2 },
 ];
 
 function formatTime(sec) {
@@ -181,6 +186,10 @@ const screenFlash = document.getElementById('screen-flash');
 const bestBadge = document.getElementById('best-badge');
 
 const btnStart = document.getElementById('btn-start');
+const btnMusicTitle = document.getElementById('btn-music-title');
+const btnMusicPause = document.getElementById('btn-music-pause');
+const btnMenuPause = document.getElementById('btn-menu-pause');
+const boostChevs = Array.from(document.querySelectorAll('#boost-chevrons .b-chev'));
 const btnWeather = document.getElementById('btn-weather');
 const btnMute = document.getElementById('btn-mute');
 const btnPause = document.getElementById('btn-pause');
@@ -1001,7 +1010,7 @@ function resetRace() {
   });
 
   populateTrafficAndItems();
-  hudPos.textContent = '6';
+  hudPos.textContent = '11';
   hudTimer.textContent = '0:00.00';
   hudSpeed.textContent = '0';
   hudFare.textContent = '₹23';
@@ -1209,11 +1218,49 @@ window.addEventListener('keyup', (e) => {
   state.keys[e.code] = false;
 });
 
+function syncMusicButtons(on) {
+  if (btnMusicTitle) {
+    btnMusicTitle.classList.toggle('active', on);
+    btnMusicTitle.setAttribute('aria-pressed', String(on));
+  }
+  if (btnMusicPause) {
+    btnMusicPause.classList.toggle('active', on);
+    btnMusicPause.textContent = on ? 'MUSIC ON' : 'MUSIC OFF';
+  }
+}
+
+function returnToMenu() {
+  state.mode = 'title';
+  sound.updateEngine(0, false, false);
+  sound.stopMusic();
+  speedLines.classList.remove('active');
+  document.body.classList.remove('playing');
+  comboBadge.classList.add('hidden');
+  pauseOverlay.classList.add('hidden');
+  finishOverlay.classList.add('hidden');
+  hud.classList.add('hidden');
+  startOverlay.classList.remove('hidden');
+  resetRace();
+}
+
 btnStart.addEventListener('click', startRace);
 btnRaceAgain.addEventListener('click', startRace);
 btnPause.addEventListener('click', togglePause);
 btnResume.addEventListener('click', togglePause);
 btnRestartPause.addEventListener('click', startRace);
+if (btnMenuPause) btnMenuPause.addEventListener('click', returnToMenu);
+if (btnMusicTitle) {
+  btnMusicTitle.addEventListener('click', () => {
+    const on = sound.toggleMusic();
+    syncMusicButtons(on);
+  });
+}
+if (btnMusicPause) {
+  btnMusicPause.addEventListener('click', () => {
+    const on = sound.toggleMusic();
+    syncMusicButtons(on);
+  });
+}
 btnWeather.addEventListener('click', () => {
   applyWeather(state.weather === 'monsoon' ? 'sunset' : 'monsoon');
   if (state.mode === 'racing') {
