@@ -8,6 +8,11 @@ export class SoundEngine {
     this.engineGain = null;
     this.noiseBuffer = null;
     this.initialized = false;
+    this.musicTimer = null;
+    this.musicStep = 0;
+    this.musicRoute = 'coastal';
+    this.musicPlaying = false;
+    this.musicGain = null;
   }
 
   init() {
@@ -54,12 +59,19 @@ export class SoundEngine {
 
     this.engineOsc.start();
     this.engineSub.start();
+
+    this.musicGain = this.ctx.createGain();
+    this.musicGain.gain.value = this.muted ? 0 : 0.22;
+    this.musicGain.connect(this.ctx.destination);
   }
 
   setMuted(m) {
     this.muted = m;
     if (this.engineGain && this.ctx) {
       this.engineGain.gain.setTargetAtTime(m ? 0 : 0.05, this.ctx.currentTime, 0.05);
+    }
+    if (this.musicGain && this.ctx) {
+      this.musicGain.gain.setTargetAtTime(m ? 0 : 0.22, this.ctx.currentTime, 0.06);
     }
   }
 
@@ -249,4 +261,127 @@ export class SoundEngine {
       osc.stop(now + i * 0.09 + 0.52);
     });
   }
+
+  setMusicRoute(routeId) {
+    this.musicRoute = routeId || 'coastal';
+  }
+
+  startMusic() {
+    if (!this.initialized || !this.ctx || this.musicPlaying) return;
+    this.musicPlaying = true;
+    if (this.musicGain) {
+      this.musicGain.gain.setTargetAtTime(this.muted ? 0 : 0.22, this.ctx.currentTime, 0.06);
+    }
+    const stepMs = 117; // ~128 BPM 16th-note arcade groove
+    this.musicTimer = setInterval(() => this.playMusicStep(), stepMs);
+  }
+
+  stopMusic() {
+    this.musicPlaying = false;
+    if (this.musicTimer) {
+      clearInterval(this.musicTimer);
+      this.musicTimer = null;
+    }
+  }
+
+  playMusicStep() {
+    if (!this.musicPlaying || !this.ctx || !this.musicGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const step = this.musicStep % 32;
+    this.musicStep += 1;
+
+    // Route-specific royalty-free scales & basslines
+    const TRACKS = {
+      coastal: {
+        bass: [130.81, 130.81, 146.83, 164.81, 196.0, 196.0, 164.81, 146.83],
+        lead: [523.25, 0, 659.25, 587.33, 0, 783.99, 659.25, 0, 523.25, 587.33, 659.25, 0, 880.0, 783.99, 659.25, 0],
+      },
+      juhu: {
+        bass: [110.0, 110.0, 130.81, 146.83, 164.81, 146.83, 130.81, 98.0],
+        lead: [440.0, 0, 523.25, 587.33, 659.25, 0, 587.33, 523.25, 440.0, 0, 392.0, 440.0, 523.25, 0, 659.25, 0],
+      },
+      bkc: {
+        bass: [73.42, 73.42, 87.31, 98.0, 110.0, 110.0, 98.0, 87.31],
+        lead: [587.33, 587.33, 0, 698.46, 0, 783.99, 880.0, 0, 783.99, 698.46, 587.33, 0, 523.25, 587.33, 698.46, 0],
+      },
+      colaba: {
+        bass: [98.0, 98.0, 123.47, 130.81, 146.83, 130.81, 123.47, 110.0],
+        lead: [392.0, 493.88, 587.33, 0, 659.25, 587.33, 493.88, 0, 587.33, 0, 659.25, 783.99, 659.25, 587.33, 493.88, 0],
+      },
+    };
+    const track = TRACKS[this.musicRoute] || TRACKS.coastal;
+
+    // Dhol-style kick on beats 0, 4, 8, 12 (+ syncopated bounce on 10, 14)
+    if (step % 4 === 0 || step % 16 === 10 || step % 16 === 14) {
+      const kick = this.ctx.createOscillator();
+      const kg = this.ctx.createGain();
+      kick.type = 'sine';
+      kick.frequency.setValueAtTime(145, now);
+      kick.frequency.exponentialRampToValueAtTime(42, now + 0.11);
+      kg.gain.setValueAtTime(step % 4 === 0 ? 0.52 : 0.28, now);
+      kg.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+      kick.connect(kg);
+      kg.connect(this.musicGain);
+      kick.start(now);
+      kick.stop(now + 0.14);
+    }
+
+    // Crisp tabla/hi-hat click on off-beats
+    if (step % 2 === 1 && this.noiseBuffer) {
+      const hat = this.ctx.createBufferSource();
+      hat.buffer = this.noiseBuffer;
+      const hp = this.ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = step % 4 === 3 ? 6500 : 4800;
+      const hg = this.ctx.createGain();
+      hg.gain.setValueAtTime(step % 4 === 3 ? 0.13 : 0.06, now);
+      hg.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+      hat.connect(hp);
+      hp.connect(hg);
+      hg.connect(this.musicGain);
+      hat.start(now);
+      hat.stop(now + 0.05);
+    }
+
+    // Driving bassline (8th notes)
+    if (step % 2 === 0) {
+      const bf = track.bass[Math.floor(step / 4) % track.bass.length];
+      const bass = this.ctx.createOscillator();
+      const bFilt = this.ctx.createBiquadFilter();
+      const bg = this.ctx.createGain();
+      bass.type = 'sawtooth';
+      bass.frequency.setValueAtTime(bf, now);
+      bFilt.type = 'lowpass';
+      bFilt.frequency.setValueAtTime(520, now);
+      bFilt.frequency.exponentialRampToValueAtTime(180, now + 0.16);
+      bg.gain.setValueAtTime(0.22, now);
+      bg.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      bass.connect(bFilt);
+      bFilt.connect(bg);
+      bg.connect(this.musicGain);
+      bass.start(now);
+      bass.stop(now + 0.19);
+    }
+
+    // Bright plucky arcade/sitar lead melody
+    const lf = track.lead[step % track.lead.length];
+    if (lf > 0) {
+      const lead = this.ctx.createOscillator();
+      const lFilt = this.ctx.createBiquadFilter();
+      const lg = this.ctx.createGain();
+      lead.type = step >= 16 ? 'triangle' : 'square';
+      lead.frequency.setValueAtTime(step >= 16 ? lf * 1.0 : lf, now);
+      lFilt.type = 'lowpass';
+      lFilt.frequency.setValueAtTime(2200, now);
+      lFilt.frequency.exponentialRampToValueAtTime(680, now + 0.16);
+      lg.gain.setValueAtTime(step >= 16 ? 0.14 : 0.09, now);
+      lg.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+      lead.connect(lFilt);
+      lFilt.connect(lg);
+      lg.connect(this.musicGain);
+      lead.start(now);
+      lead.stop(now + 0.18);
+    }
+  }
 }
+

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'meter-down-mumbai-v1';
+const CACHE_NAME = 'meter-down-mumbai-v2';
 const ASSETS = [
   './',
   './index.html',

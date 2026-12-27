@@ -179,6 +179,12 @@ body {
   box-shadow: 0 4px 0 rgba(8, 38, 46, 0.65);
 }
 
+.route-group {
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 100%;
+}
+
 .seg-btn {
   appearance: none;
   border: none;

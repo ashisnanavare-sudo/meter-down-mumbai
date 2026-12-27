@@ -21,27 +21,118 @@ import {
   createCstStationMesh,
 } from './models.js';
 
-const LAP_LENGTH = 3200;
 const ROAD_WIDTH = 19.5;
 const LANE_CENTERS = [-7.2, -3.6, 0, 3.6, 7.2];
 const MAX_X = 8.1;
-const RAMP_Z = -2920;
 const RAMP_LEN = 30;
 const RAMP_HEIGHT = 4.2;
-const PB_KEY = 'meter_down_mumbai_pb_v1';
+
+const ROUTES = {
+  coastal: {
+    id: 'coastal',
+    name: 'Coastal Classic',
+    tagline: 'Marine Drive → Bandra-Worli Sea Link → Bandra Market → Flyover Jump.',
+    length: 3200,
+    rampZ: -2920,
+    fogColor: 0xd8e8dc,
+    seaColor: 0x0ea5a4,
+    sunColor: 0xfff3c4,
+    skyStops: [[0.0, '#1fa2bc'], [0.34, '#4cc4d4'], [0.62, '#b6e6d8'], [0.82, '#f5e1b8'], [1.0, '#f7d89c']],
+    zones: [
+      { start: 0, name: 'MARINE DRIVE' },
+      { start: 900, name: 'BANDRA-WORLI SEA LINK' },
+      { start: 1850, name: 'BANDRA MARKET' },
+      { start: 2650, name: 'FLYOVER RAMP' },
+    ],
+    gantries: [
+      { z: -240, top: 'मरीन ड्राइव्ह / MARINE DRIVE', bot: 'वरळी सी लिंक ↑ 850m' },
+      { z: -900, top: 'वरळी सी लिंक / WORLI SEA LINK', bot: 'बांद्रा मार्केट ↑' },
+      { z: -1860, top: 'बांद्रा पश्चिम / BANDRA WEST', bot: 'FLYOVER JUMP ↑' },
+      { z: -2780, top: 'FLYOVER LAUNCH', bot: 'FINISH ↑ 280m' },
+    ],
+  },
+  juhu: {
+    id: 'juhu',
+    name: 'Juhu Sunset',
+    tagline: 'Juhu Beach Rd → Versova Promenade → Link Road → Andheri Flyover.',
+    length: 2800,
+    rampZ: -2520,
+    fogColor: 0xf4cfb0,
+    seaColor: 0x0f766e,
+    sunColor: 0xffd07b,
+    skyStops: [[0.0, '#2c5385'], [0.32, '#c86b68'], [0.6, '#f4976c'], [0.82, '#fbd18e'], [1.0, '#ffe4a8']],
+    zones: [
+      { start: 0, name: 'JUHU BEACH RD' },
+      { start: 780, name: 'VERSOVA PROMENADE' },
+      { start: 1620, name: 'LINK ROAD' },
+      { start: 2300, name: 'ANDHERI FLYOVER' },
+    ],
+    gantries: [
+      { z: -220, top: 'जुहू चौपाटी / JUHU BEACH', bot: 'वर्सोवा ↑ 560m' },
+      { z: -780, top: 'वर्सोवा / VERSOVA', bot: 'लिंक रोड ↑' },
+      { z: -1620, top: 'लिंक रोड / LINK ROAD', bot: 'ANDHERI FLYOVER ↑' },
+      { z: -2380, top: 'ANDHERI FLYOVER', bot: 'FINISH ↑ 280m' },
+    ],
+  },
+  bkc: {
+    id: 'bkc',
+    name: 'BKC Express',
+    tagline: 'Bandra-Kurla Complex → Lower Parel → Worli Sea Face → MTHL Ramp.',
+    length: 3000,
+    rampZ: -2720,
+    fogColor: 0xcbe0ee,
+    seaColor: 0x0284c7,
+    sunColor: 0xfef3c7,
+    skyStops: [[0.0, '#0f3d6e'], [0.34, '#2a7ab0'], [0.64, '#7cc0df'], [0.85, '#cfe8f5'], [1.0, '#eef7fc']],
+    zones: [
+      { start: 0, name: 'BANDRA-KURLA COMPLEX' },
+      { start: 850, name: 'LOWER PAREL' },
+      { start: 1750, name: 'WORLI SEA FACE' },
+      { start: 2480, name: 'MTHL RAMP' },
+    ],
+    gantries: [
+      { z: -240, top: 'बीकेसी / BKC EXPRESS', bot: 'लोअर परळ ↑ 600m' },
+      { z: -850, top: 'लोअर परळ / LOWER PAREL', bot: 'वरळी सी फेस ↑' },
+      { z: -1750, top: 'वरळी सी फेस / WORLI', bot: 'MTHL RAMP ↑' },
+      { z: -2580, top: 'MTHL LAUNCH', bot: 'FINISH ↑ 280m' },
+    ],
+  },
+  colaba: {
+    id: 'colaba',
+    name: 'Colaba–CST',
+    tagline: 'Colaba Causeway → Flora Fountain → CST Heritage → JJ Flyover.',
+    length: 2600,
+    rampZ: -2320,
+    fogColor: 0xeed9be,
+    seaColor: 0x0e7490,
+    sunColor: 0xffdf91,
+    skyStops: [[0.0, '#1e6e8c'], [0.36, '#58b3bf'], [0.66, '#f0cfa0'], [0.86, '#f7dba7'], [1.0, '#fde68a']],
+    zones: [
+      { start: 0, name: 'COLABA CAUSEWAY' },
+      { start: 700, name: 'FLORA FOUNTAIN' },
+      { start: 1450, name: 'CST HERITAGE' },
+      { start: 2100, name: 'JJ FLYOVER' },
+    ],
+    gantries: [
+      { z: -200, top: 'कुलाबा / COLABA CAUSEWAY', bot: 'फ्लोरा फाउंटन ↑' },
+      { z: -700, top: 'फ्लोरा फाउंटन / FORT', bot: 'सीएसटी ↑ 750m' },
+      { z: -1450, top: 'छत्रपती शिवाजी / CST', bot: 'JJ FLYOVER ↑' },
+      { z: -2180, top: 'JJ FLYOVER JUMP', bot: 'FINISH ↑ 280m' },
+    ],
+  },
+};
+
+let activeRoute = ROUTES.coastal;
+let LAP_LENGTH = activeRoute.length;
+let RAMP_Z = activeRoute.rampZ;
+let ZONES = activeRoute.zones;
+const pbKeyFor = (id) => `meter_down_mumbai_pb_${id}_v1`;
 
 const DIFFICULTIES = {
   easy: { label: 'Easy', trafficStep: 46, doubleChance: 0.25, potholeChance: 0.22, rivalMult: 0.88 },
   standard: { label: 'Standard', trafficStep: 34, doubleChance: 0.42, potholeChance: 0.36, rivalMult: 1.0 },
   rush: { label: 'Rush Hour', trafficStep: 25, doubleChance: 0.62, potholeChance: 0.52, rivalMult: 1.1 },
 };
-
-const ZONES = [
-  { start: 0, name: 'MARINE DRIVE' },
-  { start: 900, name: 'BANDRA-WORLI SEA LINK' },
-  { start: 1850, name: 'BANDRA MARKET' },
-  { start: 2650, name: 'FLYOVER RAMP' },
-];
 
 const RIVAL_DEFS = [
   { name: 'Raju Bhai', stripe: 0xef4444, startZ: -12, lane: 0, baseSpeed: 39.5 },
@@ -144,13 +235,7 @@ function makeSkyTex(stops) {
   return tex;
 }
 
-const sunsetSkyTex = makeSkyTex([
-  [0.0, '#1fa2bc'],
-  [0.34, '#4cc4d4'],
-  [0.62, '#b6e6d8'],
-  [0.82, '#f5e1b8'],
-  [1.0, '#f7d89c'],
-]);
+let sunsetSkyTex = makeSkyTex(activeRoute.skyStops);
 
 const monsoonSkyTex = makeSkyTex([
   [0.0, '#131d2a'],
@@ -291,201 +376,336 @@ seaMesh.rotation.x = -Math.PI * 0.5;
 seaMesh.position.set(-140, -1.6, -500);
 scene.add(seaMesh);
 
-// Build vibrant sunlit Mumbai world
-function buildMumbaiWorld() {
+const worldGroup = new THREE.Group();
+scene.add(worldGroup);
+
+function clearWorldGroup() {
+  while (worldGroup.children.length > 0) {
+    worldGroup.remove(worldGroup.children[0]);
+  }
+}
+
+// Build vibrant sunlit Mumbai world for the active route
+function buildMumbaiWorld(route = activeRoute) {
+  clearWorldGroup();
+  const len = route.length;
+  const rampZ = route.rampZ;
+  const add = (obj) => worldGroup.add(obj);
+
   const decoColors = [0xf6e6cf, 0xf2c8a2, 0xe8d5b7, 0xd8e8f0, 0xf9e5a6, 0xe4b5a2];
   const wallMat = new THREE.MeshStandardMaterial({ color: 0xede6d6, roughness: 0.78 });
   const pylonMat = new THREE.MeshStandardMaterial({ color: 0xfff8e7, roughness: 0.48, metalness: 0.08 });
   const cableMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
-  const groundMat = new THREE.MeshStandardMaterial({ color: 0x8b8678, roughness: 0.92 });
+  const groundMat = new THREE.MeshStandardMaterial({ color: route.id === 'bkc' ? 0x64748b : 0x8b8678, roughness: 0.92 });
+  const stallColors = [0xdc2626, 0x0f766e, 0xea580c, 0x16a34a];
 
-  const mdLand = new THREE.Mesh(new THREE.BoxGeometry(110, 1.2, 950), groundMat);
-  mdLand.position.set(65, -0.62, -450);
-  scene.add(mdLand);
+  if (route.id === 'coastal') {
+    const mdLand = new THREE.Mesh(new THREE.BoxGeometry(110, 1.2, 950), groundMat);
+    mdLand.position.set(65, -0.62, -450);
+    add(mdLand);
+    const bandraLand = new THREE.Mesh(new THREE.BoxGeometry(110, 1.2, 1500), groundMat);
+    bandraLand.position.set(65, -0.62, -2600);
+    add(bandraLand);
 
-  const bandraLand = new THREE.Mesh(new THREE.BoxGeometry(110, 1.2, 1500), groundMat);
-  bandraLand.position.set(65, -0.62, -2600);
-  scene.add(bandraLand);
-
-  // 1. MARINE DRIVE (0 -> 900)
-  for (let z = 30; z >= -890; z -= 36) {
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.05, 36), wallMat);
-    wall.position.set(-11.2, 0.52, z);
-    scene.add(wall);
-
-    // Colorful buildings on right
-    const bH = 14 + Math.random() * 24;
-    const bW = 14 + Math.random() * 10;
-    const bD = 20 + Math.random() * 8;
-    const bColor = decoColors[Math.floor(Math.random() * decoColors.length)];
-    const bld = new THREE.Mesh(
-      new THREE.BoxGeometry(bW, bH, bD),
-      new THREE.MeshStandardMaterial({ color: bColor, roughness: 0.72 })
-    );
-    bld.position.set(22 + bW / 2, bH / 2 - 0.1, z);
-    scene.add(bld);
-
-    const band = new THREE.Mesh(
-      new THREE.BoxGeometry(bW + 0.25, 1.1, bD - 3),
-      new THREE.MeshStandardMaterial({ color: 0x3f4c59, roughness: 0.45 })
-    );
-    band.position.set(22 + bW / 2, bH * 0.58, z);
-    scene.add(band);
-
-    if (Math.abs(z) % 72 < 36) {
-      const palm = createPalmTreeMesh(0.95 + Math.random() * 0.35);
-      palm.position.set(13.2, 0, z);
-      scene.add(palm);
+    // 1. Marine Drive
+    for (let z = 30; z >= -890; z -= 36) {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.05, 36), wallMat);
+      wall.position.set(-11.2, 0.52, z);
+      add(wall);
+      const bH = 14 + Math.random() * 24;
+      const bW = 14 + Math.random() * 10;
+      const bD = 20 + Math.random() * 8;
+      const bld = new THREE.Mesh(
+        new THREE.BoxGeometry(bW, bH, bD),
+        new THREE.MeshStandardMaterial({ color: decoColors[Math.floor(Math.random() * decoColors.length)], roughness: 0.72 })
+      );
+      bld.position.set(22 + bW / 2, bH / 2 - 0.1, z);
+      add(bld);
+      const band = new THREE.Mesh(
+        new THREE.BoxGeometry(bW + 0.25, 1.1, bD - 3),
+        new THREE.MeshStandardMaterial({ color: 0x3f4c59, roughness: 0.45 })
+      );
+      band.position.set(22 + bW / 2, bH * 0.58, z);
+      add(band);
+      if (Math.abs(z) % 72 < 36) {
+        const palm = createPalmTreeMesh(0.95 + Math.random() * 0.35);
+        palm.position.set(13.2, 0, z);
+        add(palm);
+      }
+      if (z < -40 && Math.abs(z) % 144 < 36) {
+        const zebra = createZebraCrossingMesh(ROAD_WIDTH);
+        zebra.position.set(0, 0.03, z);
+        add(zebra);
+        const sig = createTrafficSignalMesh();
+        sig.position.set(10.8, 0, z);
+        add(sig);
+      }
+      if (z < -20 && Math.abs(z) % 108 < 36) {
+        const bunt = createBuntingMesh(23);
+        bunt.position.set(0, 0, z);
+        add(bunt);
+      }
     }
 
-    // Zebra crossing + traffic signal every ~144m
-    if (z < -40 && Math.abs(z) % 144 < 36) {
-      const zebra = createZebraCrossingMesh(ROAD_WIDTH);
-      zebra.position.set(0, 0.03, z);
-      scene.add(zebra);
-
-      const sig = createTrafficSignalMesh();
-      sig.position.set(10.8, 0, z);
-      scene.add(sig);
-    }
-
-    // Festival bunting flags strung overhead
-    if (z < -20 && Math.abs(z) % 108 < 36) {
-      const bunt = createBuntingMesh(23);
-      bunt.position.set(0, 0, z);
-      scene.add(bunt);
-    }
-  }
-
-  // 2. BANDRA-WORLI SEA LINK (900 -> 1850)
-  for (let z = -900; z >= -1840; z -= 24) {
-    [-10.6, 10.6].forEach((rx) => {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.1, 24), pylonMat);
-      rail.position.set(rx, 0.55, z);
-      scene.add(rail);
-    });
-  }
-
-  [-1160, -1560].forEach((pz) => {
-    const tower = new THREE.Group();
-    tower.position.set(0, 0, pz);
-    [-13.5, 13.5].forEach((lx) => {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(2.8, 56, 3.6), pylonMat);
-      leg.position.set(lx * 0.82, 26, 0);
-      leg.rotation.z = lx > 0 ? 0.19 : -0.19;
-      tower.add(leg);
-    });
-    [22, 42].forEach((cy) => {
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(cy === 22 ? 22 : 14, 2.2, 3.2), pylonMat);
-      beam.position.set(0, cy, 0);
-      tower.add(beam);
-    });
-    for (let i = 1; i <= 7; i++) {
-      const dist = i * 16;
-      const topY = 26 + i * 3.8;
-      [-10.8, 10.8].forEach((sx) => {
-        [1, -1].forEach((dir) => {
-          const p1 = new THREE.Vector3(sx, topY, 0);
-          const p2 = new THREE.Vector3(sx, 1.1, dir * dist);
-          const len = p1.distanceTo(p2);
-          const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, len, 4), cableMat);
-          cable.position.copy(p1).add(p2).multiplyScalar(0.5);
-          cable.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p2.clone().sub(p1).normalize());
-          tower.add(cable);
-        });
+    // 2. Bandra-Worli Sea Link
+    for (let z = -900; z >= -1840; z -= 24) {
+      [-10.6, 10.6].forEach((rx) => {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.1, 24), pylonMat);
+        rail.position.set(rx, 0.55, z);
+        add(rail);
       });
     }
-    scene.add(tower);
-  });
+    [-1160, -1560].forEach((pz) => {
+      const tower = new THREE.Group();
+      tower.position.set(0, 0, pz);
+      [-13.5, 13.5].forEach((lx) => {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(2.8, 56, 3.6), pylonMat);
+        leg.position.set(lx * 0.82, 26, 0);
+        leg.rotation.z = lx > 0 ? 0.19 : -0.19;
+        tower.add(leg);
+      });
+      [22, 42].forEach((cy) => {
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(cy === 22 ? 22 : 14, 2.2, 3.2), pylonMat);
+        beam.position.set(0, cy, 0);
+        tower.add(beam);
+      });
+      for (let i = 1; i <= 7; i++) {
+        const dist = i * 16;
+        const topY = 26 + i * 3.8;
+        [-10.8, 10.8].forEach((sx) => {
+          [1, -1].forEach((dir) => {
+            const p1 = new THREE.Vector3(sx, topY, 0);
+            const p2 = new THREE.Vector3(sx, 1.1, dir * dist);
+            const cLen = p1.distanceTo(p2);
+            const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, cLen, 4), cableMat);
+            cable.position.copy(p1).add(p2).multiplyScalar(0.5);
+            cable.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p2.clone().sub(p1).normalize());
+            tower.add(cable);
+          });
+        });
+      }
+      add(tower);
+    });
 
-  // 3. BANDRA MARKET (1850 -> 2650) — Striped awnings, marigold flower baskets, bunting, chevrons!
-  const stallColors = [0xdc2626, 0x0f766e, 0xea580c, 0x16a34a];
-  for (let z = -1860; z >= -2640; z -= 26) {
-    const stallL = createMarketStallMesh(stallColors[Math.abs(z) % stallColors.length]);
-    stallL.position.set(-13.8, 0, z);
-    stallL.rotation.y = Math.PI;
-    scene.add(stallL);
-
-    const stallR = createMarketStallMesh(stallColors[(Math.abs(z) + 1) % stallColors.length]);
-    stallR.position.set(13.8, 0, z);
-    scene.add(stallR);
-
-    if (Math.abs(z) % 52 < 26) {
-      const bunt = createBuntingMesh(23);
-      bunt.position.set(0, 0, z);
-      scene.add(bunt);
-
-      const chev = createChevronSignMesh();
-      chev.position.set(-11.2, 0, z);
-      scene.add(chev);
-
-      const chevR = createChevronSignMesh();
-      chevR.position.set(11.2, 0, z);
-      scene.add(chevR);
+    // 3. Bandra Market
+    for (let z = -1860; z >= -2640; z -= 26) {
+      const stallL = createMarketStallMesh(stallColors[Math.abs(z) % stallColors.length]);
+      stallL.position.set(-13.8, 0, z);
+      stallL.rotation.y = Math.PI;
+      add(stallL);
+      const stallR = createMarketStallMesh(stallColors[(Math.abs(z) + 1) % stallColors.length]);
+      stallR.position.set(13.8, 0, z);
+      add(stallR);
+      if (Math.abs(z) % 52 < 26) {
+        const bunt = createBuntingMesh(23);
+        bunt.position.set(0, 0, z);
+        add(bunt);
+        const chev = createChevronSignMesh();
+        chev.position.set(-11.2, 0, z);
+        add(chev);
+        const chevR = createChevronSignMesh();
+        chevR.position.set(11.2, 0, z);
+        add(chevR);
+      }
+      const bld = new THREE.Mesh(
+        new THREE.BoxGeometry(16, 14 + Math.random() * 18, 22),
+        new THREE.MeshStandardMaterial({ color: decoColors[Math.floor(Math.random() * decoColors.length)], roughness: 0.72 })
+      );
+      bld.position.set(29, 9, z);
+      add(bld);
     }
 
-    const bld = new THREE.Mesh(
-      new THREE.BoxGeometry(16, 14 + Math.random() * 18, 22),
-      new THREE.MeshStandardMaterial({ color: decoColors[Math.floor(Math.random() * decoColors.length)], roughness: 0.72 })
-    );
-    bld.position.set(29, 9, z);
-    scene.add(bld);
+    const gateway = createGatewayOfIndiaMesh();
+    gateway.position.set(-46, -1.2, -135);
+    gateway.rotation.y = Math.PI * 0.34;
+    add(gateway);
+    const cst = createCstStationMesh();
+    cst.position.set(58, -0.4, -760);
+    cst.rotation.y = -Math.PI * 0.42;
+    add(cst);
+  } else if (route.id === 'juhu') {
+    // Sandy beach ground on left + palm promenade on right
+    const sandMat = new THREE.MeshStandardMaterial({ color: 0xe6be8a, roughness: 0.96 });
+    const beach = new THREE.Mesh(new THREE.BoxGeometry(85, 1.0, len + 200), sandMat);
+    beach.position.set(-54, -0.8, -len / 2);
+    add(beach);
+    const rightGround = new THREE.Mesh(new THREE.BoxGeometry(100, 1.2, len + 200), groundMat);
+    rightGround.position.set(60, -0.62, -len / 2);
+    add(rightGround);
+
+    for (let z = 30; z >= -len + 200; z -= 30) {
+      // Lush twin palm groves overlooking Juhu & Versova beaches
+      const pL = createPalmTreeMesh(1.0 + Math.random() * 0.4);
+      pL.position.set(-14.5 - (Math.abs(z) % 6), 0, z);
+      add(pL);
+      const pR = createPalmTreeMesh(0.95 + Math.random() * 0.35);
+      pR.position.set(13.5, 0, z);
+      add(pR);
+
+      if (Math.abs(z) % 60 < 30) {
+        const stall = createMarketStallMesh(stallColors[Math.abs(z) % stallColors.length]);
+        stall.position.set(15.2, 0, z);
+        add(stall);
+        const chev = createChevronSignMesh();
+        chev.position.set(-11.2, 0, z);
+        add(chev);
+      }
+      if (z < -40 && Math.abs(z) % 150 < 30) {
+        const zebra = createZebraCrossingMesh(ROAD_WIDTH);
+        zebra.position.set(0, 0.03, z);
+        add(zebra);
+        const bunt = createBuntingMesh(23);
+        bunt.position.set(0, 0, z);
+        add(bunt);
+      }
+      const bld = new THREE.Mesh(
+        new THREE.BoxGeometry(18, 12 + Math.random() * 20, 22),
+        new THREE.MeshStandardMaterial({ color: decoColors[Math.floor(Math.random() * decoColors.length)], roughness: 0.72 })
+      );
+      bld.position.set(32, 8, z);
+      add(bld);
+    }
+
+    const gateway = createGatewayOfIndiaMesh();
+    gateway.position.set(-56, -1.0, -900);
+    gateway.rotation.y = Math.PI * 0.4;
+    add(gateway);
+  } else if (route.id === 'bkc') {
+    // Sleek modern glass corporate district on both sides
+    const glassColors = [0x1e4e79, 0x2563eb, 0x0f766e, 0x334155, 0x1e3a5f, 0x0369a1];
+    const leftLand = new THREE.Mesh(new THREE.BoxGeometry(110, 1.2, 1780), groundMat);
+    leftLand.position.set(-66, -0.62, -880);
+    add(leftLand);
+    const rightLand = new THREE.Mesh(new THREE.BoxGeometry(110, 1.2, len + 200), groundMat);
+    rightLand.position.set(66, -0.62, -len / 2);
+    add(rightLand);
+
+    for (let z = 30; z >= -len + 200; z -= 42) {
+      const hR = 32 + Math.random() * 48;
+      const gColR = glassColors[Math.floor(Math.random() * glassColors.length)];
+      const towerR = new THREE.Mesh(
+        new THREE.BoxGeometry(18, hR, 24),
+        new THREE.MeshPhysicalMaterial({ color: gColR, roughness: 0.16, metalness: 0.55, clearcoat: 0.85 })
+      );
+      towerR.position.set(27, hR / 2, z);
+      add(towerR);
+
+      const trimR = new THREE.Mesh(
+        new THREE.BoxGeometry(18.5, 1.0, 24.5),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      );
+      trimR.position.set(27, hR - 2.5, z);
+      add(trimR);
+
+      if (z > -1760) {
+        const hL = 28 + Math.random() * 44;
+        const gColL = glassColors[(Math.floor(Math.random() * glassColors.length) + 2) % glassColors.length];
+        const towerL = new THREE.Mesh(
+          new THREE.BoxGeometry(18, hL, 24),
+          new THREE.MeshPhysicalMaterial({ color: gColL, roughness: 0.16, metalness: 0.55, clearcoat: 0.85 })
+        );
+        towerL.position.set(-27, hL / 2, z);
+        add(towerL);
+      } else {
+        // Worli Sea Face barrier rail
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.15, 42), pylonMat);
+        rail.position.set(-10.8, 0.58, z);
+        add(rail);
+      }
+
+      if (Math.abs(z) % 126 < 42) {
+        const sig = createTrafficSignalMesh();
+        sig.position.set(10.8, 0, z);
+        add(sig);
+      }
+    }
+  } else {
+    // Colaba–CST Heritage Bazaar route
+    const rightLand = new THREE.Mesh(new THREE.BoxGeometry(110, 1.2, len + 200), groundMat);
+    rightLand.position.set(65, -0.62, -len / 2);
+    add(rightLand);
+    const leftLand = new THREE.Mesh(new THREE.BoxGeometry(110, 1.2, len - 500), groundMat);
+    leftLand.position.set(-65, -0.62, -(len + 500) / 2);
+    add(leftLand);
+
+    const heritageColors = [0xd9b38c, 0xc89a70, 0xe8cfb0, 0xb8865d, 0xf2dfc4];
+    for (let z = 30; z >= -len + 200; z -= 28) {
+      const stallR = createMarketStallMesh(stallColors[Math.abs(z) % stallColors.length]);
+      stallR.position.set(13.8, 0, z);
+      add(stallR);
+      const bldR = new THREE.Mesh(
+        new THREE.BoxGeometry(18, 16 + Math.random() * 14, 22),
+        new THREE.MeshStandardMaterial({ color: heritageColors[Math.floor(Math.random() * heritageColors.length)], roughness: 0.78 })
+      );
+      bldR.position.set(28, 9, z);
+      add(bldR);
+
+      if (z < -480) {
+        const stallL = createMarketStallMesh(stallColors[(Math.abs(z) + 2) % stallColors.length]);
+        stallL.position.set(-13.8, 0, z);
+        stallL.rotation.y = Math.PI;
+        add(stallL);
+      } else {
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.05, 28), wallMat);
+        wall.position.set(-11.2, 0.52, z);
+        add(wall);
+      }
+
+      if (Math.abs(z) % 56 < 28) {
+        const bunt = createBuntingMesh(23);
+        bunt.position.set(0, 0, z);
+        add(bunt);
+      }
+      if (z < -40 && Math.abs(z) % 140 < 28) {
+        const zebra = createZebraCrossingMesh(ROAD_WIDTH);
+        zebra.position.set(0, 0.03, z);
+        add(zebra);
+      }
+    }
+
+    const gateway = createGatewayOfIndiaMesh();
+    gateway.position.set(-44, -1.2, -160);
+    gateway.rotation.y = Math.PI * 0.34;
+    add(gateway);
+    const cst = createCstStationMesh();
+    cst.position.set(52, -0.4, -1420);
+    cst.rotation.y = -Math.PI * 0.45;
+    add(cst);
   }
 
-  // Iconic Landmarks: Gateway of India & CST Station
-  const gateway = createGatewayOfIndiaMesh();
-  gateway.position.set(-46, -1.2, -135);
-  gateway.rotation.y = Math.PI * 0.34;
-  scene.add(gateway);
+  // Bilingual Mumbai overhead gantry signs for active route
+  route.gantries.forEach(({ z, top, bot }) => {
+    const g = createGantrySign(top, bot);
+    g.position.set(0, 0, z);
+    add(g);
+  });
 
-  const cst = createCstStationMesh();
-  cst.position.set(58, -0.4, -760);
-  cst.rotation.y = -Math.PI * 0.42;
-  scene.add(cst);
-
-  // Bilingual Mumbai overhead gantry signs
-  const g1 = createGantrySign('मरीन ड्राइव्ह / MARINE DRIVE', 'वरळी सी लिंक ↑ 850m');
-  g1.position.set(0, 0, -240);
-  scene.add(g1);
-
-  const g2 = createGantrySign('वरळी सी लिंक / WORLI SEA LINK', 'बांद्रा मार्केट ↑');
-  g2.position.set(0, 0, -900);
-  scene.add(g2);
-
-  const g3 = createGantrySign('बांद्रा पश्चिम / BANDRA WEST', 'FLYOVER JUMP ↑');
-  g3.position.set(0, 0, -1860);
-  scene.add(g3);
-
-  const g4 = createGantrySign('FLYOVER LAUNCH', 'FINISH ↑ 280m');
-  g4.position.set(0, 0, -2780);
-  scene.add(g4);
-
-  // Red & white road barriers flanking the flyover jump ramp
+  // Red & white road barriers flanking the jump ramp
   const barrierMatR = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 });
   const barrierMatW = new THREE.MeshStandardMaterial({ color: 0xfff8e7, roughness: 0.5 });
-  for (let bz = RAMP_Z + 12; bz >= RAMP_Z - RAMP_LEN - 20; bz -= 6) {
+  for (let bz = rampZ + 12; bz >= rampZ - RAMP_LEN - 20; bz -= 6) {
     [-ROAD_WIDTH / 2 - 0.5, ROAD_WIDTH / 2 + 0.5].forEach((bx) => {
       const b = new THREE.Mesh(
         new THREE.BoxGeometry(0.9, 1.15, 4.8),
         Math.abs(Math.floor(bz / 6)) % 2 === 0 ? barrierMatR : barrierMatW
       );
       b.position.set(bx, 0.58, bz);
-      scene.add(b);
+      add(b);
     });
   }
 
-  // Yellow/black speed-breaker rumble strips approaching ramp
+  // Yellow speed-breaker rumble strips approaching ramp
   for (let s = 0; s < 3; s++) {
     const strip = new THREE.Mesh(
       new THREE.PlaneGeometry(ROAD_WIDTH, 1.4),
       new THREE.MeshBasicMaterial({ color: 0xffcb05 })
     );
     strip.rotation.x = -Math.PI * 0.5;
-    strip.position.set(0, 0.04, RAMP_Z + 14 + s * 6);
-    scene.add(strip);
+    strip.position.set(0, 0.04, rampZ + 14 + s * 6);
+    add(strip);
   }
 
-  // 4. Flyover Launch Ramp
+  // Flyover Launch Ramp
   const rampMesh = new THREE.Mesh(
     new THREE.BoxGeometry(ROAD_WIDTH - 1.2, 0.6, RAMP_LEN),
     new THREE.MeshStandardMaterial({
@@ -495,14 +715,14 @@ function buildMumbaiWorld() {
       roughness: 0.45,
     })
   );
-  rampMesh.position.set(0, RAMP_HEIGHT / 2 - 0.1, RAMP_Z - RAMP_LEN / 2);
+  rampMesh.position.set(0, RAMP_HEIGHT / 2 - 0.1, rampZ - RAMP_LEN / 2);
   rampMesh.rotation.x = Math.atan2(RAMP_HEIGHT, RAMP_LEN);
-  scene.add(rampMesh);
+  add(rampMesh);
 
   // Checkered Finish Arch
   const finishArch = createFinishArch(ROAD_WIDTH + 2.2);
-  finishArch.position.set(0, 0, -LAP_LENGTH);
-  scene.add(finishArch);
+  finishArch.position.set(0, 0, -len);
+  add(finishArch);
 }
 buildMumbaiWorld();
 
@@ -711,7 +931,7 @@ function triggerFlash() {
 
 function loadPB() {
   try {
-    const v = localStorage.getItem(PB_KEY);
+    const v = localStorage.getItem(pbKeyFor(activeRoute.id));
     return v ? parseFloat(v) : null;
   } catch {
     return null;
@@ -720,14 +940,14 @@ function loadPB() {
 
 function savePB(t) {
   try {
-    localStorage.setItem(PB_KEY, String(t));
+    localStorage.setItem(pbKeyFor(activeRoute.id), String(t));
   } catch {}
 }
 
 function refreshBestBadge() {
   const pb = loadPB();
   if (pb !== null && !Number.isNaN(pb)) {
-    bestBadge.textContent = `BEST LAP ${formatTime(pb)}`;
+    bestBadge.textContent = `${activeRoute.name.toUpperCase()} BEST ${formatTime(pb)}`;
     bestBadge.classList.remove('hidden');
   } else {
     bestBadge.classList.add('hidden');
@@ -791,6 +1011,8 @@ function resetRace() {
 
 function startRace() {
   sound.init();
+  sound.setMusicRoute(activeRoute.id);
+  sound.startMusic();
   resetRace();
   state.mode = 'countdown';
   startOverlay.classList.add('hidden');
@@ -806,15 +1028,18 @@ function togglePause() {
     state.mode = 'paused';
     pauseOverlay.classList.remove('hidden');
     sound.updateEngine(0, false, false);
+    sound.stopMusic();
   } else if (state.mode === 'paused') {
     state.mode = 'racing';
     pauseOverlay.classList.add('hidden');
+    sound.startMusic();
   }
 }
 
 function finishRace() {
   state.mode = 'finished';
   sound.updateEngine(0, false, false);
+  sound.stopMusic();
   speedLines.classList.remove('active');
   document.body.classList.remove('playing');
   comboBadge.classList.add('hidden');
@@ -895,23 +1120,47 @@ function applyWeather(mode) {
   state.weather = mode === 'monsoon' ? 'monsoon' : 'sunset';
   const isRain = state.weather === 'monsoon';
   scene.background = isRain ? monsoonSkyTex : sunsetSkyTex;
-  scene.fog.color.setHex(isRain ? 0x3b4d60 : 0xd8e8dc);
+  scene.fog.color.setHex(isRain ? 0x3b4d60 : activeRoute.fogColor);
   scene.fog.density = isRain ? 0.0052 : 0.0024;
   sunMesh.visible = !isRain;
   rainPoints.visible = isRain;
   confettiPoints.visible = !isRain;
   hemiLight.intensity = isRain ? 0.68 : 1.05;
   hemiLight.color.setHex(isRain ? 0xcad8e8 : 0xeef9ff);
-  sunLight.intensity = isRain ? 0.65 : 1.45;
+  sunLight.intensity = isRain ? 0.65 : 1.5;
   sunLight.color.setHex(isRain ? 0xc5d9ef : 0xfff1cc);
   roadMesh.material.roughness = isRain ? 0.28 : 0.82;
   roadMesh.material.metalness = isRain ? 0.35 : 0.04;
-  seaMesh.material.color.setHex(isRain ? 0x1e3a4c : 0x0ea5a4);
+  seaMesh.material.color.setHex(isRain ? 0x1e3a4c : activeRoute.seaColor);
   btnWeather.textContent = isRain ? '🌧' : '☀';
   document.querySelectorAll('#weather-group .seg-btn').forEach((b) => {
     b.classList.toggle('active', b.dataset.weather === state.weather);
   });
 }
+
+function applyRoute(routeId) {
+  const next = ROUTES[routeId] || ROUTES.coastal;
+  activeRoute = next;
+  LAP_LENGTH = next.length;
+  RAMP_Z = next.rampZ;
+  ZONES = next.zones;
+  sunsetSkyTex = makeSkyTex(next.skyStops);
+  sunMesh.material.color.setHex(next.sunColor);
+  const taglineEl = document.getElementById('hero-tagline');
+  if (taglineEl) taglineEl.textContent = next.tagline;
+  document.querySelectorAll('#route-group .seg-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.route === next.id);
+  });
+  sound.setMusicRoute(next.id);
+  applyWeather(state.weather);
+  buildMumbaiWorld(next);
+  populateTrafficAndItems();
+  refreshBestBadge();
+}
+
+document.querySelectorAll('#route-group .seg-btn').forEach((btn) => {
+  btn.addEventListener('click', () => applyRoute(btn.dataset.route));
+});
 
 document.querySelectorAll('#difficulty-group .seg-btn').forEach((btn) => {
   btn.addEventListener('click', () => {

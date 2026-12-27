@@ -112,10 +112,16 @@
       <div class="hero-block">
         <div class="eyebrow">Mumbai · 1 Lap Street Race</div>
         <h1 class="game-title">METER <span class="title-accent">DOWN</span></h1>
-        <p class="hero-tagline">Marine Drive → Bandra-Worli Sea Link → Flyover Jump. Dodge BEST buses &amp; launch twiggy/chomato scooters at rivals.</p>
+        <p class="hero-tagline" id="hero-tagline">Marine Drive → Bandra-Worli Sea Link → Bandra Market → Flyover Jump.</p>
       </div>
 
       <div class="start-actions">
+        <div class="seg-group route-group" id="route-group" role="group" aria-label="Mumbai Route">
+          <button type="button" class="seg-btn active" data-route="coastal">Coastal Classic</button>
+          <button type="button" class="seg-btn" data-route="juhu">Juhu Sunset</button>
+          <button type="button" class="seg-btn" data-route="bkc">BKC Express</button>
+          <button type="button" class="seg-btn" data-route="colaba">Colaba–CST</button>
+        </div>
         <div class="selector-row" role="group" aria-label="Race options">
           <div class="seg-group" id="difficulty-group" aria-label="Difficulty">
             <button type="button" class="seg-btn" data-diff="easy">Easy</button>
