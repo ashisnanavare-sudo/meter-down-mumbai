@@ -19,6 +19,9 @@ import {
   createFinishArch,
   createGatewayOfIndiaMesh,
   createCstStationMesh,
+  createWetRoadRoughnessMap,
+  createStringLightsMesh,
+  createGlowingShopSignMesh,
 } from './models.js';
 
 const ROAD_WIDTH = 19.5;
@@ -252,6 +255,33 @@ const monsoonSkyTex = makeSkyTex([
   [0.68, '#41556a'],
   [1.0, '#5a6f82'],
 ]);
+
+const nightSkyTex = makeSkyTex([
+  [0.0, '#0a0e17'],
+  [0.38, '#171d2c'],
+  [0.7, '#2d2934'],
+  [1.0, '#4f3a34'],
+]);
+
+const wetRoadMap = createWetRoadRoughnessMap();
+
+function updateEnvMap(skyTex, floorHex = 0x555b62) {
+  const p = new THREE.PMREMGenerator(renderer);
+  const s = new THREE.Scene();
+  s.add(new THREE.Mesh(
+    new THREE.SphereGeometry(50, 16, 12),
+    new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide })
+  ));
+  const f = new THREE.Mesh(
+    new THREE.PlaneGeometry(80, 80),
+    new THREE.MeshBasicMaterial({ color: floorHex, side: THREE.DoubleSide })
+  );
+  f.rotation.x = Math.PI * 0.5;
+  s.add(f);
+  if (scene.environment) scene.environment.dispose();
+  scene.environment = p.fromScene(s, 0.04).texture;
+  p.dispose();
+}
 
 function buildSky() {
   scene.background = sunsetSkyTex;
@@ -680,6 +710,25 @@ function buildMumbaiWorld(route = activeRoute) {
     cst.position.set(52, -0.4, -1420);
     cst.rotation.y = -Math.PI * 0.45;
     add(cst);
+  }
+
+  // Atmospheric overhead warm fairy string lights & glowing vertical Marathi shop signs
+  for (let lz = -36; lz >= -len + 320; lz -= 84) {
+    const strings = createStringLightsMesh(23);
+    strings.position.set(0, 0, lz);
+    add(strings);
+
+    if (route.id !== 'coastal' || lz > -860 || lz < -1860) {
+      const signL = createGlowingShopSignMesh();
+      signL.position.set(-12.2, 5.2, lz);
+      signL.rotation.y = Math.PI * 0.5;
+      add(signL);
+
+      const signR = createGlowingShopSignMesh();
+      signR.position.set(12.2, 5.2, lz - 18);
+      signR.rotation.y = -Math.PI * 0.5;
+      add(signR);
+    }
   }
 
   // Bilingual Mumbai overhead gantry signs for active route
@@ -1126,26 +1175,41 @@ function launchScooter(item) {
 }
 
 function applyWeather(mode) {
-  state.weather = mode === 'monsoon' ? 'monsoon' : 'sunset';
+  state.weather = mode === 'monsoon' ? 'monsoon' : mode === 'sunset' ? 'sunset' : 'night';
   const isRain = state.weather === 'monsoon';
-  scene.background = isRain ? monsoonSkyTex : sunsetSkyTex;
-  scene.fog.color.setHex(isRain ? 0x3b4d60 : activeRoute.fogColor);
-  scene.fog.density = isRain ? 0.0052 : 0.0024;
-  sunMesh.visible = !isRain;
-  rainPoints.visible = isRain;
-  confettiPoints.visible = !isRain;
-  hemiLight.intensity = isRain ? 0.68 : 1.05;
-  hemiLight.color.setHex(isRain ? 0xcad8e8 : 0xeef9ff);
-  sunLight.intensity = isRain ? 0.65 : 1.5;
-  sunLight.color.setHex(isRain ? 0xc5d9ef : 0xfff1cc);
-  roadMesh.material.roughness = isRain ? 0.28 : 0.82;
-  roadMesh.material.metalness = isRain ? 0.35 : 0.04;
-  seaMesh.material.color.setHex(isRain ? 0x1e3a4c : activeRoute.seaColor);
-  btnWeather.textContent = isRain ? '🌧' : '☀';
+  const isNight = state.weather === 'night';
+  const activeSky = isNight ? nightSkyTex : isRain ? monsoonSkyTex : sunsetSkyTex;
+
+  scene.background = activeSky;
+  scene.fog.color.setHex(isNight ? 0x3a2f2e : isRain ? 0x3b4d60 : activeRoute.fogColor);
+  scene.fog.density = isNight ? 0.0064 : isRain ? 0.0052 : 0.0024;
+  sunMesh.visible = !isRain && !isNight;
+  rainPoints.visible = isRain || isNight;
+  confettiPoints.visible = !isRain && !isNight;
+
+  hemiLight.intensity = isNight ? 0.85 : isRain ? 0.68 : 1.05;
+  hemiLight.color.setHex(isNight ? 0xffc88a : isRain ? 0xcad8e8 : 0xeef9ff);
+  hemiLight.groundColor.setHex(isNight ? 0x261d24 : 0x736858);
+
+  sunLight.intensity = isNight ? 0.95 : isRain ? 0.65 : 1.5;
+  sunLight.color.setHex(isNight ? 0xffb878 : isRain ? 0xc5d9ef : 0xfff1cc);
+
+  // Wet puddle mirror-reflection asphalt in Night & Monsoon modes!
+  roadMesh.material.roughnessMap = isNight || isRain ? wetRoadMap : null;
+  roadMesh.material.roughness = isNight ? 0.42 : isRain ? 0.48 : 0.82;
+  roadMesh.material.metalness = isNight ? 0.42 : isRain ? 0.35 : 0.04;
+  roadMesh.material.needsUpdate = true;
+
+  seaMesh.material.color.setHex(isNight ? 0x162436 : isRain ? 0x1e3a4c : activeRoute.seaColor);
+  updateEnvMap(activeSky, isNight ? 0x3b2c2a : isRain ? 0x3a4a5c : 0x555b62);
+
+  btnWeather.textContent = isNight ? '🌙' : isRain ? '🌧' : '☀';
   document.querySelectorAll('#weather-group .seg-btn').forEach((b) => {
     b.classList.toggle('active', b.dataset.weather === state.weather);
   });
 }
+
+applyWeather('night');
 
 function applyRoute(routeId) {
   const next = ROUTES[routeId] || ROUTES.coastal;
@@ -1262,9 +1326,11 @@ if (btnMusicPause) {
   });
 }
 btnWeather.addEventListener('click', () => {
-  applyWeather(state.weather === 'monsoon' ? 'sunset' : 'monsoon');
+  const order = ['night', 'sunset', 'monsoon'];
+  const next = order[(order.indexOf(state.weather) + 1) % order.length];
+  applyWeather(next);
   if (state.mode === 'racing') {
-    showCallout(state.weather === 'monsoon' ? 'MONSOON RAIN!' : 'SUNLIT DAY');
+    showCallout(next === 'night' ? 'NIGHT RAIN!' : next === 'monsoon' ? 'MONSOON RAIN!' : 'SUNLIT DAY');
   }
 });
 btnMute.addEventListener('click', () => {

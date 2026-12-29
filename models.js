@@ -402,17 +402,59 @@ export function createAutoMesh({ bodyColor = 0xf5b700, lowerColor = 0x111317, st
   plate.position.set(0, 0.38, 1.355);
   g.add(plate);
 
-  // Realistic multi-lens taillights (red + amber + white reverse strip)
+  // Realistic multi-lens taillights + additive red bloom halos
+  const redHaloTex = makeCanvasTexture(128, 128, (ctx) => {
+    const grd = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
+    grd.addColorStop(0, 'rgba(255, 70, 50, 0.95)');
+    grd.addColorStop(0.35, 'rgba(255, 40, 20, 0.45)');
+    grd.addColorStop(1, 'rgba(255, 20, 0, 0)');
+    ctx.fillStyle = grd;
+    ctx.fillRect(0, 0, 128, 128);
+  });
+  const redHaloMat = new THREE.SpriteMaterial({
+    map: redHaloTex,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    transparent: true,
+    opacity: 0.72,
+  });
   [-0.64, 0.64].forEach((tx) => {
     const hsg = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, 0.06), frameBarMat);
     hsg.position.set(tx, 0.56, 1.31);
     g.add(hsg);
-    const red = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.07), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+    const red = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.07), new THREE.MeshBasicMaterial({ color: 0xff3b30 }));
     red.position.set(tx + (tx > 0 ? 0.05 : -0.05), 0.56, 1.315);
     g.add(red);
     const amb = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.11, 0.07), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
     amb.position.set(tx + (tx > 0 ? -0.05 : 0.05), 0.56, 1.315);
     g.add(amb);
+    const halo = new THREE.Sprite(redHaloMat);
+    halo.position.set(tx, 0.56, 1.42);
+    halo.scale.set(0.95, 0.95, 1);
+    g.add(halo);
+  });
+
+  // Soft red taillight reflection streak on wet asphalt
+  const streakTex = makeCanvasTexture(64, 128, (ctx) => {
+    const grd = ctx.createLinearGradient(0, 0, 0, 128);
+    grd.addColorStop(0, 'rgba(255, 50, 35, 0.52)');
+    grd.addColorStop(0.55, 'rgba(255, 40, 25, 0.18)');
+    grd.addColorStop(1, 'rgba(255, 30, 20, 0)');
+    ctx.fillStyle = grd;
+    ctx.fillRect(0, 0, 64, 128);
+  });
+  const streakMat = new THREE.MeshBasicMaterial({
+    map: streakTex,
+    blending: THREE.AdditiveBlending,
+    transparent: true,
+    depthWrite: false,
+    opacity: 0.65,
+  });
+  [-0.62, 0.62].forEach((tx) => {
+    const s = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 2.5), streakMat);
+    s.rotation.x = -Math.PI * 0.5;
+    s.position.set(tx, 0.035, 2.45);
+    g.add(s);
   });
 
   // Chrome rear bumper bar
@@ -494,28 +536,64 @@ export function createAutoMesh({ bodyColor = 0xf5b700, lowerColor = 0x111317, st
 
 export function createBestBusMesh(routeLabel = '103') {
   const g = new THREE.Group();
-  const redMat = new THREE.MeshStandardMaterial({ color: 0xd92626, roughness: 0.45, metalness: 0.08 });
-  const yellowMat = new THREE.MeshStandardMaterial({ color: 0xffcb05, roughness: 0.4 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.25, metalness: 0.45 });
-  const creamMat = new THREE.MeshStandardMaterial({ color: 0xfff8e7, roughness: 0.55 });
+  const redMat = new THREE.MeshPhysicalMaterial({ color: 0xcc1f24, roughness: 0.34, metalness: 0.14, clearcoat: 0.65 });
+  const creamMat = new THREE.MeshStandardMaterial({ color: 0xf7e4b2, roughness: 0.45 });
+  const winGlowMat = new THREE.MeshBasicMaterial({ color: 0xffeec2 });
+  const mullionMat = new THREE.MeshStandardMaterial({ color: 0x1a1c20, roughness: 0.5 });
 
-  const body = new THREE.Mesh(new THREE.BoxGeometry(2.45, 2.75, 7.6), redMat);
-  body.position.set(0, 1.8, 0);
+  // Tall double-decker body
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2.55, 4.15, 8.2), redMat);
+  body.position.set(0, 2.52, 0);
   body.castShadow = true;
   body.receiveShadow = true;
   g.add(body);
 
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.2, 7.5), creamMat);
-  roof.position.set(0, 3.22, 0);
+  // Cream roof cap & deck divider band
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(2.48, 0.22, 8.1), creamMat);
+  roof.position.set(0, 4.68, 0);
   g.add(roof);
 
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.49, 0.26, 7.64), yellowMat);
-  stripe.position.set(0, 1.48, 0);
-  g.add(stripe);
+  const midBand = new THREE.Mesh(new THREE.BoxGeometry(2.59, 0.24, 8.26), creamMat);
+  midBand.position.set(0, 2.58, 0);
+  g.add(midBand);
 
-  const sideWin = new THREE.Mesh(new THREE.BoxGeometry(2.48, 0.88, 6.6), darkMat);
-  sideWin.position.set(0, 2.38, 0);
-  g.add(sideWin);
+  // Illuminated lower & upper deck window strips with mullions
+  [1.72, 3.55].forEach((wy) => {
+    const winTex = makeCanvasTexture(512, 96, (ctx, w, h) => {
+      ctx.fillStyle = '#fff1cc';
+      ctx.fillRect(0, 0, w, h);
+      // Warm interior glow variation + vertical mullions
+      for (let i = 0; i < 8; i++) {
+        const x = i * 64;
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(255, 224, 150, 0.5)' : 'rgba(255, 245, 220, 0.85)';
+        ctx.fillRect(x + 8, 10, 48, h - 20);
+        // Subtle passenger silhouette
+        if (i % 2 === 0) {
+          ctx.fillStyle = 'rgba(40, 28, 22, 0.42)';
+          ctx.beginPath();
+          ctx.arc(x + 32, 46, 12, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillRect(x + 20, 58, 24, 30);
+        }
+        ctx.fillStyle = '#181c20';
+        ctx.fillRect(x, 0, 8, h);
+      }
+      ctx.fillStyle = '#181c20';
+      ctx.fillRect(w - 8, 0, 8, h);
+    });
+    const wMat = new THREE.MeshBasicMaterial({ map: winTex });
+    [-1.29, 1.29].forEach((sx) => {
+      const side = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 1.05), wMat);
+      side.position.set(sx, wy, 0);
+      side.rotation.y = sx > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+      g.add(side);
+    });
+  });
+
+  // Rear window + route board
+  const rearWin = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.9), winGlowMat);
+  rearWin.position.set(0, 3.55, 4.12);
+  g.add(rearWin);
 
   const boardTex = makeCanvasTexture(256, 64, (ctx, w, h) => {
     ctx.fillStyle = '#0d3b46';
@@ -527,26 +605,30 @@ export function createBestBusMesh(routeLabel = '103') {
     ctx.fillText(`BEST  ${routeLabel}`, w / 2, h / 2 + 2);
   });
   const board = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.8, 0.42),
+    new THREE.PlaneGeometry(1.9, 0.44),
     new THREE.MeshBasicMaterial({ map: boardTex })
   );
-  board.position.set(0, 2.75, 3.82);
+  board.position.set(0, 2.58, 4.13);
   g.add(board);
 
-  [-0.92, 0.92].forEach((tx) => {
-    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.2, 0.08), new THREE.MeshBasicMaterial({ color: 0xff3b30 }));
-    tl.position.set(tx, 0.85, 3.82);
+  // Rear glowing red taillights
+  [-0.96, 0.96].forEach((tx) => {
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.22, 0.08), new THREE.MeshBasicMaterial({ color: 0xff3b30 }));
+    tl.position.set(tx, 0.92, 4.12);
     g.add(tl);
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.05), mullionMat);
+    frame.position.set(tx, 0.92, 4.1);
+    g.add(frame);
   });
 
-  const wg = new THREE.CylinderGeometry(0.46, 0.46, 0.28, 12);
+  const wg = new THREE.CylinderGeometry(0.48, 0.48, 0.3, 14);
   wg.rotateZ(Math.PI * 0.5);
   const wMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 });
   [
-    [-1.16, 0.46, -2.35],
-    [1.16, 0.46, -2.35],
-    [-1.16, 0.46, 2.25],
-    [1.16, 0.46, 2.25],
+    [-1.2, 0.48, -2.55],
+    [1.2, 0.48, -2.55],
+    [-1.2, 0.48, 2.45],
+    [1.2, 0.48, 2.45],
   ].forEach(([wx, wy, wz]) => {
     const m = new THREE.Mesh(wg, wMat);
     m.position.set(wx, wy, wz);
@@ -1155,4 +1237,113 @@ export function createCstStationMesh() {
   });
 
   return g;
+}
+
+// Procedural wet asphalt puddle roughnessMap (dark smooth puddles reflect streetlights & taillights!)
+export function createWetRoadRoughnessMap() {
+  const tex = makeCanvasTexture(256, 256, (ctx, w, h) => {
+    // Damp tarmac base (~0.62 roughness)
+    ctx.fillStyle = '#9e9e9e';
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle tire sheen strips
+    ctx.fillStyle = '#686868';
+    for (let lane = 0; lane < 5; lane++) {
+      const cx = (lane + 0.5) * (w / 5);
+      ctx.fillRect(cx - 12, 0, 24, h);
+    }
+
+    // Mirror-smooth dark rain puddles (~0.08–0.18 roughness)
+    for (let i = 0; i < 24; i++) {
+      const px = Math.random() * w;
+      const py = Math.random() * h;
+      const rx = 14 + Math.random() * 28;
+      const ry = 20 + Math.random() * 44;
+      const grd = ctx.createRadialGradient(px, py, 2, px, py, Math.max(rx, ry));
+      grd.addColorStop(0, '#141414');
+      grd.addColorStop(0.55, '#2b2b2b');
+      grd.addColorStop(1, 'rgba(158,158,158,0)');
+      ctx.fillStyle = grd;
+      ctx.beginPath();
+      ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, 22);
+  return tex;
+}
+
+// Overhead warm golden fairy string lights across Mumbai streets
+export function createStringLightsMesh(width = 23) {
+  const g = new THREE.Group();
+  const wireMat = new THREE.MeshBasicMaterial({ color: 0x1e2024 });
+  const bulbTex = makeCanvasTexture(64, 64, (ctx) => {
+    const grd = ctx.createRadialGradient(32, 32, 3, 32, 32, 30);
+    grd.addColorStop(0, 'rgba(255, 248, 210, 1)');
+    grd.addColorStop(0.3, 'rgba(255, 210, 120, 0.72)');
+    grd.addColorStop(1, 'rgba(255, 160, 60, 0)');
+    ctx.fillStyle = grd;
+    ctx.fillRect(0, 0, 64, 64);
+  });
+  const bulbMat = new THREE.SpriteMaterial({
+    map: bulbTex,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    transparent: true,
+    opacity: 0.92,
+  });
+
+  [0, 3.2].forEach((zOff, row) => {
+    const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, width, 4), wireMat);
+    wire.rotation.z = Math.PI * 0.5;
+    wire.position.set(0, 8.2 + row * 0.45, zOff);
+    g.add(wire);
+    const count = 13;
+    for (let i = 0; i < count; i++) {
+      const t = i / (count - 1);
+      const x = -width / 2 + 1 + t * (width - 2);
+      const sag = Math.sin(t * Math.PI) * 1.1;
+      const bulb = new THREE.Sprite(bulbMat);
+      bulb.position.set(x, 8.05 + row * 0.45 - sag, zOff);
+      bulb.scale.set(0.85, 0.85, 1);
+      g.add(bulb);
+    }
+  });
+  return g;
+}
+
+const SHOP_SIGNS = [
+  { bg: '#14532d', fg: '#fde047', text: 'चहा' },
+  { bg: '#991b1b', fg: '#fff8e7', text: 'वाडा' },
+  { bg: '#1e3a8a', fg: '#fde047', text: 'किराणा' },
+  { bg: '#86198f', fg: '#fff8e7', text: 'मेडिकल' },
+  { bg: '#b45309', fg: '#fff8e7', text: 'हॉटेल' },
+  { bg: '#0f766e', fg: '#fef08a', text: 'बेकरी' },
+];
+
+export function createGlowingShopSignMesh() {
+  const s = SHOP_SIGNS[Math.floor(Math.random() * SHOP_SIGNS.length)];
+  const tex = makeCanvasTexture(128, 256, (ctx, w, h) => {
+    ctx.fillStyle = s.bg;
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = s.fg;
+    ctx.lineWidth = 8;
+    ctx.strokeRect(8, 8, w - 16, h - 16);
+    ctx.fillStyle = s.fg;
+    ctx.font = 'bold 42px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const chars = Array.from(s.text);
+    const step = (h - 48) / Math.max(1, chars.length);
+    chars.forEach((ch, idx) => {
+      ctx.fillText(ch, w / 2, 34 + idx * step + step * 0.45);
+    });
+  });
+  const m = new THREE.Mesh(
+    new THREE.BoxGeometry(1.1, 2.4, 0.16),
+    new THREE.MeshBasicMaterial({ map: tex })
+  );
+  return m;
 }
