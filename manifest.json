@@ -1,25 +1,15 @@
 {
-  "name": "Meter Down · Mumbai",
-  "short_name": "Meter Down",
-  "description": "Race a Kaali-Peeli auto-rickshaw across Mumbai from Marine Drive over the Bandra-Worli Sea Link to the flyover jump.",
+  "name": "Mumbai Auto Driver 3D",
+  "short_name": "Mumbai Auto 3D",
+  "description": "Realistic 3D open-world Mumbai Auto Rickshaw Driving Simulator for Android.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
-  "orientation": "portrait",
-  "background_color": "#0d3b46",
+  "orientation": "landscape",
+  "background_color": "#072229",
   "theme_color": "#0d3b46",
   "icons": [
-    {
-      "src": "icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
-    }
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
   ]
 }

@@ -2,217 +2,191 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Meter Down · Mumbai — 3D Auto-Rickshaw Street Racer</title>
-  <meta name="description" content="Race a souped-up Kaali-Peeli auto-rickshaw across Mumbai from Marine Drive over the Bandra-Worli Sea Link to the finish flyover jump. Dodge BEST buses, launch scooters at rivals, and beat your best lap time." />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Mumbai Auto Driver 3D — Open-World Auto Rickshaw Simulator</title>
+  <meta name="description" content="Drive a realistic Mumbai black-and-yellow Kaali-Peeli auto-rickshaw across an explorable 3D open-world city featuring Ghatkopar, Kurla, Andheri, Bandra, Dadar, CST, Marine Drive, Gateway of India, and the Bandra-Worli Sea Link." />
   <meta name="theme-color" content="#0d3b46" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
-  <link rel="apple-touch-icon" href="icon-192.png" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;0,900;1,800;1,900&family=Inter:wght@500;600;700&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div id="game-container">
-    <canvas id="game-canvas" aria-label="Meter Down Mumbai 3D Auto Rickshaw Racing Canvas"></canvas>
-    <div id="speed-lines"></div>
-    <div id="screen-flash"></div>
+  <canvas id="game-canvas" aria-label="Mumbai Auto Driver 3D Open World"></canvas>
+  <div id="toast-msg"></div>
 
-    <!-- Transient center feedback -->
-    <div id="zone-banner">MARINE DRIVE</div>
-    <div id="combo-badge" class="hidden">2X</div>
-    <div id="callout"></div>
-    <div id="countdown"></div>
+  <!-- MAIN MENU -->
+  <div id="main-menu" class="overlay-panel menu-screen">
+    <div class="menu-brand">
+      <div class="menu-badge">OPEN-WORLD 3D · OFFLINE ANDROID SIMULATOR</div>
+      <h1 class="menu-title">MUMBAI <span>AUTO DRIVER</span> 3D</h1>
+      <p class="menu-sub">Ghatkopar · Kurla · Andheri · Bandra · Dadar · CSMT · Marine Drive · Gateway · Sea Link</p>
+    </div>
 
-    <!-- In-Game HUD (Sunlit Arcade Style) -->
-    <div id="hud" class="hidden">
-      <div class="hud-top">
-        <div class="hud-left-stack">
-          <div class="arcade-pill pos-chip" aria-label="Race Position">
-            <span class="pos-num" id="hud-pos">11</span>
-            <span class="pos-slash">/11</span>
-          </div>
-          <div class="minimap-box" aria-label="Mumbai Route Progress">
-            <svg viewBox="0 0 110 76" class="minimap-svg">
-              <path id="track-path" d="M 18 62 C 12 40, 38 42, 42 28 C 46 14, 72 18, 76 34 C 80 50, 96 42, 92 18" fill="none" stroke="#fff8e7" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="0.92" />
-              <circle cx="18" cy="62" r="4" fill="#22c55e" stroke="#0d3b46" stroke-width="1.5" />
-              <circle cx="92" cy="18" r="4" fill="#ef4444" stroke="#0d3b46" stroke-width="1.5" />
-              <circle id="minimap-dot" cx="18" cy="62" r="5.5" fill="#ffcb05" stroke="#0d3b46" stroke-width="2" />
-            </svg>
-          </div>
+    <div class="menu-buttons">
+      <button id="btn-play" class="menu-btn primary" type="button">PLAY</button>
+      <button id="btn-freeroam" class="menu-btn" type="button">FREE ROAM</button>
+      <button id="btn-open-missions" class="menu-btn" type="button">MISSIONS</button>
+      <button id="btn-open-garage" class="menu-btn" type="button">GARAGE</button>
+      <button id="btn-open-map" class="menu-btn" type="button">CITY MAP</button>
+      <button id="btn-open-settings" class="menu-btn" type="button">SETTINGS</button>
+    </div>
+  </div>
+
+  <!-- IN-GAME HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <div class="hud-cluster">
+        <div class="hud-box minimap-wrap">
+          <canvas id="minimap-canvas" width="112" height="84"></canvas>
+          <div class="minimap-dist" id="hud-dist">—</div>
         </div>
-
-        <div class="hud-center-stack">
-          <button class="arcade-pause-btn" id="btn-pause" type="button" title="Pause (P / Esc)" aria-label="Pause Game">||</button>
-          <div class="mini-tools">
-            <button class="mini-icon-btn" id="btn-weather" type="button" title="Toggle Monsoon Rain (R)" aria-label="Toggle Rain">☀</button>
-            <button class="mini-icon-btn" id="btn-mute" type="button" title="Mute / Unmute (M)" aria-label="Toggle Sound">🔊</button>
-          </div>
-        </div>
-
-        <div class="hud-right-stack">
-          <div class="arcade-pill timer-chip" id="hud-timer">0:00.00</div>
-          <div class="speed-dial" aria-label="Speedometer">
-            <svg viewBox="0 0 120 120" class="dial-svg">
-              <circle cx="60" cy="60" r="55" fill="#0d3b46" stroke="#fff8e7" stroke-width="4" />
-              <circle cx="60" cy="60" r="46" fill="none" stroke="rgba(255,248,231,0.22)" stroke-width="6" stroke-dasharray="198 100" stroke-linecap="round" transform="rotate(142 60 60)" />
-              <g id="dial-ticks" stroke="#fff8e7" stroke-width="2.5"></g>
-              <line id="dial-needle" x1="60" y1="60" x2="26" y2="82" stroke="#ff5722" stroke-width="4.5" stroke-linecap="round" />
-              <circle cx="60" cy="60" r="5" fill="#fff8e7" />
-              <text id="hud-speed" x="60" y="84" text-anchor="middle" fill="#fff8e7" font-family="Barlow Condensed, sans-serif" font-weight="900" font-style="italic" font-size="30">0</text>
-              <text x="60" y="99" text-anchor="middle" fill="#fde68a" font-family="Barlow Condensed, sans-serif" font-weight="800" font-size="11" letter-spacing="1">KM/H</text>
-            </svg>
+        <div class="hud-box info-wrap">
+          <div class="hud-loc" id="hud-location">Dadar · दादर</div>
+          <div class="hud-mission" id="hud-mission">FREE ROAM</div>
+          <div class="hud-meters">
+            <div class="meter-row"><span>FUEL</span><div class="bar"><div id="hud-fuel-bar" class="bar-fill fuel"></div></div></div>
+            <div class="meter-row"><span>AUTO</span><div class="bar"><div id="hud-hp-bar" class="bar-fill hp"></div></div></div>
           </div>
         </div>
       </div>
 
-      <div class="hud-bottom">
-        <div class="arcade-pill fare-pill">
-          <span class="fare-lbl">METER</span>
-          <span class="fare-val" id="hud-fare">₹23</span>
+      <div class="hud-cluster right">
+        <div class="hud-box money-box">
+          <div id="hud-money" class="money-val">₹500</div>
+          <div class="speed-inline"><span id="hud-speed">0</span> <small>KM/H</small></div>
         </div>
-
-        <div class="arcade-pill boost-pill">
-          <div class="boost-head">
-            <span class="boost-key">SPACE</span>
-            <span>BOOST</span>
-            <span id="boost-label">READY</span>
-          </div>
-          <div class="boost-chevrons-bar" id="boost-chevrons">
-            <span class="b-chev active">›</span>
-            <span class="b-chev active">›</span>
-            <span class="b-chev active">›</span>
-            <span class="b-chev">›</span>
-            <span class="b-chev">›</span>
-            <span class="b-chev">›</span>
-          </div>
-          <div class="boost-track sr-only-bar">
-            <div class="boost-fill" id="boost-fill"></div>
-          </div>
+        <div class="hud-tools">
+          <button id="btn-ind-left" class="tool-btn" type="button" title="Left Indicator (Q)">◀</button>
+          <button id="btn-ind-right" class="tool-btn" type="button" title="Right Indicator (Z)">▶</button>
+          <button id="btn-headlight" class="tool-btn" type="button" title="Headlights (L)">💡</button>
+          <button id="btn-cam" class="tool-btn" type="button" title="Switch Camera (C)">📷</button>
+          <button id="btn-hud-garage" class="tool-btn" type="button" title="Garage">🔧</button>
+          <button id="btn-hud-map" class="tool-btn" type="button" title="City Map">🗺</button>
+          <button id="btn-pause" class="tool-btn" type="button" title="Pause (P)">⏸</button>
         </div>
       </div>
     </div>
 
-    <!-- Mobile / Arcade Touch Controls -->
-    <div id="touch-controls">
-      <div class="touch-group">
-        <button class="touch-pad" id="touch-left" type="button" aria-label="Steer Left">‹</button>
-        <button class="touch-pad" id="touch-right" type="button" aria-label="Steer Right">›</button>
-      </div>
-      <div class="touch-group">
-        <button class="touch-brake" id="touch-brake" type="button" aria-label="Brake">
-          <span class="brake-bars">≡</span>
-          <span>BRAKE</span>
-        </button>
-        <button class="touch-boost-circle" id="touch-boost" type="button" aria-label="Nitro Boost">
-          <span class="boost-chevrons">«</span>
-          <span>BOOST</span>
-        </button>
-      </div>
+    <button id="btn-context-action" class="context-btn hidden" type="button">PICK UP PASSENGER</button>
+  </div>
+
+  <!-- LANDSCAPE TOUCH CONTROLS -->
+  <div id="touch-controls" class="hidden">
+    <div class="tc-left">
+      <button id="tc-left" class="tc-btn steer" type="button" aria-label="Steer Left">◀</button>
+      <button id="tc-right" class="tc-btn steer" type="button" aria-label="Steer Right">▶</button>
+      <button id="tc-horn" class="tc-btn horn" type="button" aria-label="Horn">HORN</button>
     </div>
-
-    <!-- Start Overlay -->
-    <div class="overlay" id="start-overlay">
-      <button class="title-music-btn active" id="btn-music-title" type="button" title="Toggle Music" aria-label="Toggle Music" aria-pressed="true">♪</button>
-      <div class="hero-block">
-        <div class="eyebrow">Mumbai · 1 Lap Street Race</div>
-        <h1 class="game-title">METER <span class="title-accent">DOWN</span></h1>
-        <p class="hero-tagline" id="hero-tagline">Marine Drive → Bandra-Worli Sea Link → Bandra Market → Flyover Jump.</p>
-      </div>
-
-      <div class="start-actions">
-        <div class="seg-group route-group" id="route-group" role="group" aria-label="Mumbai Route">
-          <button type="button" class="seg-btn active" data-route="coastal">Coastal Classic</button>
-          <button type="button" class="seg-btn" data-route="juhu">Juhu Sunset</button>
-          <button type="button" class="seg-btn" data-route="bkc">BKC Express</button>
-          <button type="button" class="seg-btn" data-route="colaba">Colaba–CST</button>
-        </div>
-        <div class="selector-row" role="group" aria-label="Race options">
-          <div class="seg-group" id="difficulty-group" aria-label="Difficulty">
-            <button type="button" class="seg-btn" data-diff="easy">Easy</button>
-            <button type="button" class="seg-btn active" data-diff="standard">Standard</button>
-            <button type="button" class="seg-btn" data-diff="rush">Rush Hour</button>
-          </div>
-          <div class="seg-group" id="weather-group" aria-label="Weather">
-            <button type="button" class="seg-btn active" data-weather="night">Night Rain</button>
-            <button type="button" class="seg-btn" data-weather="sunset">Sunlit Day</button>
-            <button type="button" class="seg-btn" data-weather="monsoon">Monsoon</button>
-          </div>
-        </div>
-        <button class="btn-primary" id="btn-start" type="button">Start Race</button>
-        <div class="best-badge hidden" id="best-badge">BEST LAP --:--.-</div>
-      </div>
-
-      <div class="controls-bar">
-        <span class="ctrl-item"><kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd> Steer</span>
-        <span class="ctrl-item"><kbd>↑</kbd> Gas</span>
-        <span class="ctrl-item"><kbd>↓</kbd> Brake</span>
-        <span class="ctrl-item"><kbd>SPACE</kbd> Boost</span>
-        <span class="ctrl-item"><kbd>H</kbd> Horn</span>
-        <span class="ctrl-item"><kbd>R</kbd> Rain</span>
-        <span class="ctrl-item"><kbd>P</kbd> Pause</span>
-      </div>
+    <div class="tc-right">
+      <button id="tc-handbrake" class="tc-btn hb" type="button" aria-label="Handbrake">HB</button>
+      <button id="tc-rev" class="tc-btn rev" type="button" aria-label="Reverse">REV</button>
+      <button id="tc-brake" class="tc-btn brake" type="button" aria-label="Brake">BRK</button>
+      <button id="tc-gas" class="tc-btn gas" type="button" aria-label="Accelerator">GAS</button>
     </div>
+  </div>
 
-    <!-- Pause Overlay (Cream Arcade Card matching reference) -->
-    <div class="overlay modal-backdrop hidden" id="pause-overlay">
-      <div class="cream-modal">
-        <h2 class="cream-heading">PAUSED</h2>
-        <div class="pause-keys">
-          <span><kbd class="pk">↑</kbd> GAS</span>
-          <span><kbd class="pk">↓</kbd> BRAKE</span>
-          <span><kbd class="pk">← →</kbd> STEER</span>
-          <span><kbd class="pk">SPACE</kbd> BOOST</span>
-          <span><kbd class="pk">H</kbd> HORN</span>
-          <span><kbd class="pk">M</kbd> MUTE</span>
-        </div>
-        <button class="music-pill-btn active" id="btn-music-pause" type="button">MUSIC ON</button>
-        <div class="pause-btn-row">
-          <button class="btn-resume-gold" id="btn-resume" type="button">RESUME</button>
-          <button class="btn-teal-action" id="btn-restart-pause" type="button">RESTART</button>
-          <button class="btn-teal-action" id="btn-menu-pause" type="button">MENU</button>
-        </div>
-        <p class="audio-note">Built-in royalty-free 2-stroke Bajaj RE engine &amp; Mumbai street beats</p>
-      </div>
-    </div>
-
-    <!-- Finish Overlay -->
-    <div class="overlay modal-backdrop hidden" id="finish-overlay">
-      <div class="modal-panel">
-        <div class="eyebrow" id="finish-pos-label">RACE COMPLETE</div>
-        <h2 class="modal-heading" id="finish-title">1ST PLACE</h2>
-        <div class="pb-tag hidden" id="pb-tag">NEW PERSONAL BEST</div>
-
-        <div class="finish-stats">
-          <div class="stat-cell">
-            <span class="stat-val" id="stat-time">00:00.0</span>
-            <span class="stat-lbl">Lap Time</span>
-          </div>
-          <div class="stat-cell">
-            <span class="stat-val" id="stat-fare">₹0</span>
-            <span class="stat-lbl">Total Fare</span>
-          </div>
-          <div class="stat-cell">
-            <span class="stat-val" id="stat-cuts">0</span>
-            <span class="stat-lbl">Close Cuts</span>
-          </div>
-        </div>
-
-        <div class="standings" id="finish-standings"></div>
-
-        <div class="modal-actions">
-          <button class="btn-primary" id="btn-race-again" type="button">Race Again</button>
-        </div>
+  <!-- PAUSE MENU -->
+  <div id="pause-menu" class="overlay-panel modal-bg hidden">
+    <div class="modal-card">
+      <h2>PAUSED</h2>
+      <p class="modal-note">Controls: WASD / Arrows Drive · Space Handbrake · C Camera · H Horn · E Interact · Q/Z Blinkers · L Lights</p>
+      <div class="modal-actions">
+        <button id="btn-resume" class="btn-small gold" type="button">RESUME</button>
+        <button id="btn-pause-menu" class="btn-small" type="button">MAIN MENU</button>
       </div>
     </div>
   </div>
 
-  <script type="module" src="game.js"></script>
+  <!-- MISSIONS & HISTORY PANEL -->
+  <div id="missions-menu" class="overlay-panel modal-bg hidden">
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <h2>PASSENGER MISSIONS</h2>
+        <button id="btn-close-missions" class="btn-small" type="button">CLOSE</button>
+      </div>
+      <div class="modal-section-title">Available Fares</div>
+      <div id="missions-available" class="scroll-list"></div>
+      <div class="modal-section-title">Mission History</div>
+      <div id="missions-history" class="scroll-list small"></div>
+    </div>
+  </div>
+
+  <!-- GARAGE & CUSTOMISATION PANEL -->
+  <div id="garage-menu" class="overlay-panel garage-overlay hidden">
+    <div class="garage-sidebar">
+      <div class="modal-head">
+        <h2>AUTO GARAGE</h2>
+        <span id="garage-money" class="money-pill">₹500</span>
+      </div>
+      <div class="service-row">
+        <button id="btn-repair-garage" class="btn-small gold" type="button">REPAIR</button>
+        <button id="btn-refuel-garage" class="btn-small green" type="button">REFUEL</button>
+        <button id="btn-close-garage" class="btn-small" type="button">DRIVE</button>
+      </div>
+      <div class="modal-section-title">Performance Upgrades</div>
+      <div id="upgrades-list" class="scroll-list"></div>
+      <div class="modal-section-title">Auto Customisation</div>
+      <div id="custom-list" class="scroll-list"></div>
+    </div>
+  </div>
+
+  <!-- CITY MAP PANEL -->
+  <div id="city-map-menu" class="overlay-panel modal-bg hidden">
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <h2>MUMBAI CITY MAP</h2>
+        <button id="btn-close-map" class="btn-small" type="button">CLOSE</button>
+      </div>
+      <canvas id="full-map-canvas" width="520" height="360"></canvas>
+      <div class="modal-section-title">Set GPS Waypoint (9 Locations)</div>
+      <div id="map-location-btns" class="loc-grid"></div>
+    </div>
+  </div>
+
+  <!-- SETTINGS PANEL -->
+  <div id="settings-menu" class="overlay-panel modal-bg hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>SETTINGS</h2>
+        <button id="btn-close-settings" class="btn-small" type="button">CLOSE</button>
+      </div>
+      <div class="setting-row">
+        <span>Graphics Quality</span>
+        <div class="seg-row">
+          <button class="seg-btn" data-gfx="LOW" type="button">LOW</button>
+          <button class="seg-btn" data-gfx="MEDIUM" type="button">MEDIUM</button>
+          <button class="seg-btn" data-gfx="HIGH" type="button">HIGH</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <span>Weather</span>
+        <div class="seg-row">
+          <button class="seg-btn" data-weather="sunny" type="button">Sunny</button>
+          <button class="seg-btn" data-weather="cloudy" type="button">Cloudy</button>
+          <button class="seg-btn" data-weather="monsoon" type="button">Monsoon</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <label for="vol-music">Music Volume</label>
+        <input id="vol-music" type="range" min="0" max="100" value="55" />
+      </div>
+      <div class="setting-row">
+        <label for="vol-sfx">Effects Volume</label>
+        <input id="vol-sfx" type="range" min="0" max="100" value="85" />
+      </div>
+      <div class="setting-row">
+        <label for="vol-ambient">Ambient Volume</label>
+        <input id="vol-ambient" type="range" min="0" max="100" value="65" />
+      </div>
+      <div class="modal-actions">
+        <button id="btn-reset-save" class="btn-small danger" type="button">RESET SAVE</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/game.js"></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       window.addEventListener('load', () => {
