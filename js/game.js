@@ -20,7 +20,7 @@ import { loadSave, persistSave, resetSaveData, hasSavedGame } from './save.js';
 import { t, LANGUAGES } from './i18n.js';
 import { SoundEngine } from './audio.js';
 import {
-  createPlayerAuto,
+  createPlayerAutoV3 as createPlayerAuto,
   createBestBusMesh,
   createTaxiMesh,
   createCarMesh,
@@ -28,8 +28,8 @@ import {
   createDeliveryVanMesh,
   createTrafficAutoMesh,
   createTwoWheelerMesh,
-  createPedestrianMesh,
-} from './models.js';
+} from './vehicles.js';
+import { createPedestrianMesh } from './models.js';
 import { MumbaiWorld } from './world.js';
 
 export class MumbaiAutoGame {
@@ -298,14 +298,15 @@ export class MumbaiAutoGame {
   }
 
   initTraffic() {
-    const types = ['bus', 'taxi', 'car', 'van', 'car', 'auto', 'bike', 'scooter', 'truck'];
-    const routes = ['103', '28', '84', 'A-11', '332', '210', '496'];
+    const types = ['bus', 'taxi', 'car', 'auto', 'bus', 'bike', 'scooter', 'van', 'truck', 'taxi', 'car', 'auto'];
+    const routes = ['103', 'A-11', '332', '28', '84', '210', '496'];
     const carColors = [0xe2e8f0, 0x3b82f6, 0xef4444, 0x10b981, 0x64748b, 0x1e293b];
+    let busVariant = 0;
 
     for (let i = 0; i < 36; i++) {
       const t = types[i % types.length];
       let mesh;
-      if (t === 'bus') mesh = createBestBusMesh(routes[i % routes.length]);
+      if (t === 'bus') mesh = createBestBusMesh(routes[busVariant % routes.length], busVariant++);
       else if (t === 'taxi') mesh = createTaxiMesh();
       else if (t === 'van') mesh = createDeliveryVanMesh();
       else if (t === 'truck') mesh = createTruckMesh();
@@ -320,25 +321,31 @@ export class MumbaiAutoGame {
       const laneOffset = dir * LANE_OFFSET;
       const posAlong = (Math.random() - 0.5) * 1240;
 
-      // Indian left-hand traffic lane placement
-      const x = axis === 'ns' ? roadCoord - laneOffset : posAlong;
-      const z = axis === 'ew' ? roadCoord + laneOffset : posAlong;
+      // Spawn the first 2 buses & a taxi closer to Dadar so Mumbai traffic looks lively immediately!
+      let x = axis === 'ns' ? roadCoord - laneOffset : posAlong;
+      let z = axis === 'ew' ? roadCoord + laneOffset : posAlong;
+      if (i === 0) { x = -LANE_OFFSET; z = -22; } // BEST Single-Decker ahead on Dadar road
+      if (i === 4) { x = LANE_OFFSET; z = -64; }  // BEST Double-Decker oncoming
+      if (i === 1) { x = -LANE_OFFSET; z = 12; }  // Kaali-Peeli Taxi nearby
+
       mesh.position.set(x, 0, z);
       this.scene.add(mesh);
 
+      const ud = mesh.userData || {};
       const baseSpeed = t === 'bus' || t === 'truck' ? 8.2 : t === 'bike' || t === 'scooter' ? 13.5 : 11.0;
       this.trafficPool.push({
         type: t,
         mesh,
-        axis,
-        dir,
-        roadCoord,
+        axis: i === 0 || i === 1 || i === 4 ? 'ns' : axis,
+        dir: i === 4 ? 1 : (i === 0 || i === 1 ? -1 : dir),
+        roadCoord: i === 0 || i === 1 || i === 4 ? 0 : roadCoord,
         x,
         z,
         speed: baseSpeed,
         maxSpeed: baseSpeed,
-        length: t === 'bus' || t === 'truck' ? 8.2 : t === 'bike' || t === 'scooter' ? 1.8 : 4.2,
-        width: t === 'bus' || t === 'truck' ? 2.5 : t === 'bike' || t === 'scooter' ? 0.9 : 1.9,
+        wheelSpin: 0,
+        length: ud.length || (t === 'bus' || t === 'truck' ? 9.6 : t === 'bike' || t === 'scooter' ? 1.85 : 4.2),
+        width: ud.width || (t === 'bus' || t === 'truck' ? 2.55 : t === 'bike' || t === 'scooter' ? 0.9 : 1.9),
       });
     }
   }
@@ -1530,8 +1537,8 @@ export class MumbaiAutoGame {
       return;
     }
     if (this.camMode === 2) {
-      this.camera.position.set(a.x - Math.sin(a.yaw) * 0.58, 1.44 + a.suspY, a.z - Math.cos(a.yaw) * 0.58);
-      this.camera.lookAt(a.x - Math.sin(a.yaw) * 20, 1.24 + a.suspY * 0.5, a.z - Math.cos(a.yaw) * 20);
+      this.camera.position.set(a.x - Math.sin(a.yaw) * 0.44, 1.48 + a.suspY, a.z - Math.cos(a.yaw) * 0.44);
+      this.camera.lookAt(a.x - Math.sin(a.yaw) * 16, 1.06 + a.suspY * 0.5, a.z - Math.cos(a.yaw) * 16);
     } else {
       const dist = this.camMode === 1 ? 10.6 : 6.9;
       const height = this.camMode === 1 ? 4.8 : 3.2;

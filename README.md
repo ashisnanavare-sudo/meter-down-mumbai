@@ -38,17 +38,26 @@ A connected **5×5 arterial road grid** with chunk-based two-tier LOD streaming 
 - **Modular Mumbai Buildings & `THREE.InstancedMesh` (`js/world.js`):** Shared PBR material pool + shopfront plinths, awnings, floor cornices, rooftop parapets, lift penthouses, instanced **blue Sintex water tanks**, **AC condenser units**, **manhole covers**, **storm-drain grates**, and **speed breakers**. Dense sidewalks with curved coconut palms, leafy banyan/rain shade trees, BEST bus shelters, street vendor carts, parked commuter motorcycles, electric poles + overhead `LineSegments` wires, and police barricades.
 - **Natural Sky & Lighting (`js/game.js`):** Warm coastal Mumbai daylight (no bright cyan sky), painted cloud wisps, golden-hour sunset, cloudy overcast, dark monsoon rain with glossy wet-road sheen, dusk/night window glow, balanced hemisphere/sun/rim lighting, crisp shadow bias, and live `window.__perfStats` telemetry.
 
+### Vehicle Realism Upgrade V3 — Mumbai Traffic Pack (`js/vehicles.js`)
+- **Sculpted Bajaj RE Auto-Rickshaw (`createPlayerAutoV3`):** Beveled `ExtrudeGeometry` sloped front nose, sweeping yellow upper cowl, hollow 4-bar windshield frame with clear glass & slim parked wiper, arched black rexine canopy with white piping and translucent rear window, front telescopic fork & pivoting fender, rounded chrome headlight bezels, amber indicators, raised glowing digital meter console (`METER ₹ 23.0`), chrome passenger grab rails, exhaust muffler, rear reflector strips, `MH 01 AU 2026` plate, lug-cap 3 wheels, and soft contact shadow.
+- **3 Distinct Recognisable Mumbai BEST Buses:**
+  - **BEST Red-and-White Single-Decker** (rooftop AC pod, BEST livery band, LED destination board, folding doors, mirrors, bumpers, 4 rotating dual-rear wheels, visible red interior seats).
+  - **BEST Red-and-White Double-Decker** (hollow open upper & lower window bays with clear sky-tinted glass showing rows of red passenger seats, front/rear glowing `DOUBLE DECKER` LED boards, white divider belt, 6 rotating wheels on 3 axles).
+  - **Modern e-BEST Electric City Bus** (aerodynamic red shell, blue/white zero-emission stripe, rooftop battery fairing, hollow panoramic window bay showing blue passenger seats, LED DRL strips, rear LED light bar, 6 rotating wheels).
+- **Diverse Traffic Pack:** Mumbai Kaali-Peeli taxi (`TAXI` roof beacon, chrome grille/bumpers, 4 wheels), modern hatchback/sedan, Tata Ace delivery van, Eicher mini goods truck (6 wheels + chrome bullbar), sculpted traffic auto-rickshaws (3 wheels), commuter motorcycles, and delivery scooters with cargo box.
+- **Dynamic Animations:** Rotating wheels (`userData.wheels`) and reactive brake lights (`userData.brakeMat`) on all moving traffic vehicles when slowing down or stopped at red signals/behind traffic.
+
 ### Graphics, Languages, Controls & Offline PWA / APK
 - **Graphics Presets:** Strictly **`LOW`** and **`MEDIUM`** with automatic FPS monitoring and dynamic resolution scaling (optional `Show FPS` HUD toggle). `LOW` disables bump maps and secondary chunk detail groups (`detailGroups`) for smoother lower-end Android frame rates; `MEDIUM` enables full bump maps, rooftop details, overhead wires, soft shadows, and puddle reflections.
 - **Languages:** English (`en`), Marathi (`mr`), and Hindi (`hi`) via `js/i18n.js`.
 - **Weather & Day/Night:** Sunny, Cloudy, and Monsoon Rain (wet road roughness, raindrops, wiper animation, streetlights, dynamic headlights) plus toggleable Day/Night cycle.
 - **Mobile Landscape Controls:** Multi-touch pointer tracking (`pointerId` sets), adjustable layout (`Compact`, `Standard`, `Wide`), `safe-area-inset` margins, desktop keyboard fallback (`WASD`/Arrows, `Space`, `H`, `C`, `E`, `Q`/`Z`, `L`, `P`/`Esc`).
 - **Versioned Save System (`v2`):** Safe migration from `mumbai_auto_driver_3d_save_v1` → `mumbai_auto_driver_3d_save_v2`, clamping/validation, corruption recovery, `CONTINUE / PLAY`, `NEW GAME`, and two-tap `RESET SAVE` confirmation.
-- **Offline Support:** Bundled local `vendor/three.module.js`, network-first `sw.js` (`v10`) with offline cache fallback, and signed landscape fullscreen Android APK (`mumbai-auto-driver-3d.apk`, **v2.1.0**, `versionCode="3"`) with embedded loopback HTTP server and hardware Back-button integration (`window.__handleAndroidBack`).
+- **Offline Support:** Bundled local `vendor/three.module.js`, network-first `sw.js` (`v12`) with offline cache fallback, and signed landscape fullscreen Android APK (`mumbai-auto-driver-3d.apk`, **v3.0.0**, `versionCode="4"`) with embedded loopback HTTP server and hardware Back-button integration (`window.__handleAndroidBack`).
 
 ## Links
 - **Live Web / PWA:** https://ashisnanavare-sudo.github.io/meter-down-mumbai/
-- **Direct Android APK (v2.1.0):** https://ashisnanavare-sudo.github.io/meter-down-mumbai/mumbai-auto-driver-3d.apk
+- **Direct Android APK (v3.0.0):** https://ashisnanavare-sudo.github.io/meter-down-mumbai/mumbai-auto-driver-3d.apk
 - **GitHub Repository:** https://github.com/ashisnanavare-sudo/meter-down-mumbai
 
 ## Android APK Build & Install
