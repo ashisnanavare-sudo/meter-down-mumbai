@@ -1,4 +1,5 @@
-// Connected 5x5 Open-World Mumbai City (20 Areas), Chunk LOD Streaming, Signals & Road-Graph GPS
+// Semi-Realistic Connected 5x5 Open-World Mumbai City (20 Areas)
+// Modular buildings, InstancedMesh road/rooftop details, LOD chunk streaming, signals & BFS GPS
 import * as THREE from '../vendor/three.module.js';
 import {
   GRID_COORDS,
@@ -14,7 +15,10 @@ import {
   createRoadTextures,
   createCurbTexture,
   createSidewalkTexture,
-  createBuildingFacadeTexture,
+  createSidewalkBumpTexture,
+  createBuildingFacadeBundle,
+  createShopfrontTexture,
+  createBillboardTexture,
   createZebraTexture,
   makeCanvasTexture,
 } from './textures.js';
@@ -28,108 +32,164 @@ import {
   createBusStopMesh,
   createMarketStallBlock,
   createPalmTree,
+  createShadeTree,
   createMetroViaductSegment,
   createStreetLamp,
+  createElectricPole,
+  createRoadSignMesh,
+  createRoadBarricadeMesh,
+  createParkedBikeMesh,
+  createVendorCartMesh,
 } from './models.js';
 
 export class MumbaiWorld {
   constructor(scene) {
     this.scene = scene;
-    this.chunks = []; // { x, z, highGroup, lowGroup }
+    this.chunks = []; // { x, z, highGroup, lowGroup, detailGroup }
     this.colliders = []; // { minX, maxX, minZ, maxZ }
     this.signals = []; // { x, z, nsMats, ewMats, nsState, ewState }
     this.streetLamps = []; // { glow }
     this.roadMaterials = [];
+    this.buildingMats = []; // For smooth night window emissive control
+    this.detailGroups = []; // Toggled cleanly on LOW vs MEDIUM
 
     this.roadTex = createRoadTextures();
     this.curbTex = createCurbTexture();
     this.sidewalkTex = createSidewalkTexture();
+    this.sidewalkBump = createSidewalkBumpTexture();
     this.zebraTex = createZebraTexture();
 
-    // Shared building facade textures (memory reuse instead of per-building canvas creation!)
-    this.facadePool = {
+    // Shared building facade PBR material pool (color + warm night window emissive!)
+    // Dramatic draw-call & VRAM savings versus creating 250+ unique materials.
+    this.facadeMats = {
       res: [
-        createBuildingFacadeTexture('#e8d5b7', false),
-        createBuildingFacadeTexture('#f3e5ab', false),
-        createBuildingFacadeTexture('#d6ccc2', false),
-        createBuildingFacadeTexture('#e5b8a4', false),
-        createBuildingFacadeTexture('#d8e2dc', false),
+        this.makeFacadeMat('#decbb0', 'residential', 1), // Warm sand beige
+        this.makeFacadeMat('#e6d4a8', 'residential', 2), // Ochre cream
+        this.makeFacadeMat('#c9bdb0', 'residential', 3), // Weathered concrete
+        this.makeFacadeMat('#d9a993', 'residential', 4), // Mumbai terracotta peach
+        this.makeFacadeMat('#c4d0c7', 'residential', 5), // Dusty seafoam green
+        this.makeFacadeMat('#d2c5b8', 'residential', 6), // Pale taupe
+      ],
+      heritage: [
+        this.makeFacadeMat('#cbb48b', 'heritage', 7), // Fort sandstone
+        this.makeFacadeMat('#d6c6a9', 'heritage', 8), // Art Deco ivory
+        this.makeFacadeMat('#b8896c', 'heritage', 9), // Colonial brick
       ],
       glass: [
-        createBuildingFacadeTexture('#1e4e79', true),
-        createBuildingFacadeTexture('#0f766e', true),
-        createBuildingFacadeTexture('#334155', true),
-        createBuildingFacadeTexture('#2563eb', true),
+        this.makeFacadeMat('#1e3a5f', 'glass', 10),
+        this.makeFacadeMat('#134e4a', 'glass', 11),
+        this.makeFacadeMat('#273549', 'glass', 12),
+        this.makeFacadeMat('#1e40af', 'glass', 13),
       ],
     };
 
+    this.shopMats = [0, 1, 2, 3].map((i) => new THREE.MeshStandardMaterial({
+      map: createShopfrontTexture(i),
+      roughness: 0.72,
+      metalness: 0.08,
+    }));
+
+    this.billboardMats = [0, 1, 2, 3].map((i) => new THREE.MeshBasicMaterial({
+      map: createBillboardTexture(i),
+    }));
+
+    // Shared architectural detail materials
+    this.concreteMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.90 });
+    this.ledgeMat = new THREE.MeshStandardMaterial({ color: 0xd9cfc0, roughness: 0.85 });
+    this.sintexMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.45, metalness: 0.05 });
+    this.sintexBlackMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 });
+    this.acMat = new THREE.MeshStandardMaterial({ color: 0xd4d4d8, roughness: 0.65, metalness: 0.25 });
+    this.manholeMat = new THREE.MeshStandardMaterial({ color: 0x22262b, roughness: 0.7, metalness: 0.65 });
+    this.drainMat = new THREE.MeshStandardMaterial({ color: 0x1f2428, roughness: 0.6, metalness: 0.72 });
+    this.breakerMat = new THREE.MeshStandardMaterial({ color: 0xe5a910, roughness: 0.65 });
+    this.wireMat = new THREE.LineBasicMaterial({ color: 0x1e242b, transparent: true, opacity: 0.75 });
+
     this.buildBaseWorld();
+  }
+
+  makeFacadeMat(hex, style, seed) {
+    const bundle = createBuildingFacadeBundle(hex, style, seed);
+    const isGlass = style === 'glass';
+    const mat = new THREE.MeshStandardMaterial({
+      map: bundle.map,
+      emissive: isGlass ? 0xffe9b5 : 0xffd580,
+      emissiveMap: bundle.emissiveMap,
+      emissiveIntensity: 0.0,
+      roughness: isGlass ? 0.24 : 0.82,
+      metalness: isGlass ? 0.48 : 0.04,
+    });
+    this.buildingMats.push(mat);
+    return mat;
   }
 
   addChunk(cx, cz) {
     const highGroup = new THREE.Group();
     const lowGroup = new THREE.Group();
+    const detailGroup = new THREE.Group();
+    highGroup.add(detailGroup);
     this.scene.add(highGroup);
     this.scene.add(lowGroup);
-    const chunk = { x: cx, z: cz, highGroup, lowGroup };
+    const chunk = { x: cx, z: cz, highGroup, lowGroup, detailGroup };
     this.chunks.push(chunk);
+    this.detailGroups.push(detailGroup);
     return chunk;
   }
 
   buildBaseWorld() {
     // 1. Arabian Sea (West & South coastline)
     this.seaMat = new THREE.MeshStandardMaterial({
-      color: 0x0e7490,
-      roughness: 0.22,
-      metalness: 0.55,
-      emissive: 0x083344,
-      emissiveIntensity: 0.18,
+      color: 0x0d5c75,
+      roughness: 0.20,
+      metalness: 0.58,
+      emissive: 0x062938,
+      emissiveIntensity: 0.14,
     });
     const sea = new THREE.Mesh(new THREE.PlaneGeometry(2800, 2800), this.seaMat);
     sea.rotation.x = -Math.PI * 0.5;
     sea.position.set(-200, -1.6, 200);
     this.scene.add(sea);
 
-    // Base land slab spanning the 5x5 city east of the Arabian Sea coast
-    const landMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.95 });
+    // Base warm-earth land slab spanning east of coast
+    const landMat = new THREE.MeshStandardMaterial({ color: 0x4f4a44, roughness: 0.96 });
     const land = new THREE.Mesh(new THREE.PlaneGeometry(1420, 1460), landMat);
     land.rotation.x = -Math.PI * 0.5;
     land.position.set(50, -0.18, 0);
     land.receiveShadow = true;
     this.scene.add(land);
 
-    // Shared road materials (switchable to wet puddle roughness map during monsoon!)
+    // Shared detailed asphalt road materials
     this.roadMatNS = new THREE.MeshStandardMaterial({
       map: this.roadTex.map.clone(),
       bumpMap: this.roadTex.bumpMap,
-      bumpScale: 0.08,
-      roughness: 0.85,
+      bumpScale: 0.09,
+      roughness: 0.86,
       metalness: 0.04,
     });
     this.roadMatNS.map.needsUpdate = true;
-    this.roadMatNS.map.repeat.set(1, 38);
+    this.roadMatNS.map.repeat.set(1, 24);
 
     this.roadMatEW = new THREE.MeshStandardMaterial({
       map: this.roadTex.map.clone(),
       bumpMap: this.roadTex.bumpMap,
-      bumpScale: 0.08,
-      roughness: 0.85,
+      bumpScale: 0.09,
+      roughness: 0.86,
       metalness: 0.04,
     });
     this.roadMatEW.map.needsUpdate = true;
-    this.roadMatEW.map.repeat.set(1, 38);
+    this.roadMatEW.map.repeat.set(1, 24);
     this.roadMaterials.push(this.roadMatNS, this.roadMatEW);
 
     const span = 1380;
+    const roadGeo = new THREE.PlaneGeometry(ROAD_WIDTH, span);
     GRID_COORDS.forEach((rx) => {
-      const road = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH, span), this.roadMatNS);
+      const road = new THREE.Mesh(roadGeo, this.roadMatNS);
       road.rotation.x = -Math.PI * 0.5;
       road.position.set(rx, 0.01, 0);
       road.receiveShadow = true;
       this.scene.add(road);
     });
     GRID_COORDS.forEach((rz) => {
-      const road = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH, span), this.roadMatEW);
+      const road = new THREE.Mesh(roadGeo, this.roadMatEW);
       road.rotation.x = -Math.PI * 0.5;
       road.rotation.z = Math.PI * 0.5;
       road.position.set(0, 0.015, rz);
@@ -137,14 +197,23 @@ export class MumbaiWorld {
       this.scene.add(road);
     });
 
-    const intMat = new THREE.MeshStandardMaterial({ color: 0x2d3138, roughness: 0.82 });
-    const zebraMat = new THREE.MeshBasicMaterial({ map: this.zebraTex, transparent: true, opacity: 0.88, depthWrite: false });
-    const curbMat = new THREE.MeshStandardMaterial({ map: this.curbTex, roughness: 0.8 });
+    const intMat = new THREE.MeshStandardMaterial({
+      map: this.roadTex.intersectionMap,
+      roughness: 0.82,
+      metalness: 0.04,
+    });
+    const zebraMat = new THREE.MeshBasicMaterial({ map: this.zebraTex, transparent: true, opacity: 0.90, depthWrite: false });
+    const curbMat = new THREE.MeshStandardMaterial({ map: this.curbTex, roughness: 0.84 });
+    curbMat.map.repeat.set(1, 26);
 
-    // Intersections, signals, zebra crossings & location signs (all 25 junctions!)
-    GRID_COORDS.forEach((ix) => {
-      GRID_COORDS.forEach((iz) => {
-        const box = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH + 0.4, ROAD_WIDTH + 0.4), intMat);
+    // 25 Signalised Intersections + Zebra Crossings + Yellow Hash Junctions
+    const intGeo = new THREE.PlaneGeometry(ROAD_WIDTH + 0.4, ROAD_WIDTH + 0.4);
+    const zebraGeo = new THREE.PlaneGeometry(ROAD_WIDTH - 2, 4.2);
+    const signKinds = ['speed', 'nopark', 'warn'];
+
+    GRID_COORDS.forEach((ix, gxIdx) => {
+      GRID_COORDS.forEach((iz, gzIdx) => {
+        const box = new THREE.Mesh(intGeo, intMat);
         box.rotation.x = -Math.PI * 0.5;
         box.position.set(ix, 0.02, iz);
         box.receiveShadow = true;
@@ -156,7 +225,7 @@ export class MumbaiWorld {
           [-(HALF_ROAD + 2.6), 0, Math.PI * 0.5],
           [HALF_ROAD + 2.6, 0, Math.PI * 0.5],
         ].forEach(([dx, dz, rot]) => {
-          const z = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH - 2, 4.2), zebraMat);
+          const z = new THREE.Mesh(zebraGeo, zebraMat);
           z.rotation.x = -Math.PI * 0.5;
           z.rotation.z = rot;
           z.position.set(ix + dx, 0.028, iz + dz);
@@ -165,17 +234,37 @@ export class MumbaiWorld {
 
         this.createIntersectionSignals(ix, iz);
 
+        // Authentic Indian road sign near each intersection corner
+        const sign = createRoadSignMesh(signKinds[(gxIdx + gzIdx) % signKinds.length]);
+        sign.position.set(ix - HALF_ROAD - 2.2, 0, iz + HALF_ROAD + 6.5);
+        this.scene.add(sign);
+
         const loc = LOCATIONS.find((l) => l.x === ix && l.z === iz);
         if (loc) this.addLocationSign(ix, iz, loc);
       });
     });
 
-    // Build all 16 city block quadrants (4x4 blocks inside 5x5 grid) as LOD-streamable chunks!
-    const sidewalkMat = new THREE.MeshStandardMaterial({ map: this.sidewalkTex, roughness: 0.9 });
-    sidewalkMat.map.repeat.set(14, 14);
-    const lowBlockMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.92 });
-    const sharedBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+    // Instanced road surface micro-details (Manhole covers, Drain grates & Speed breakers — only 3 draw calls total!)
+    this.buildInstancedRoadDetails();
 
+    // Build all 16 city block quadrants (4x4 blocks inside 5x5 grid) as LOD-streamable chunks!
+    this.sidewalkMat = new THREE.MeshStandardMaterial({
+      map: this.sidewalkTex,
+      bumpMap: this.sidewalkBump,
+      bumpScale: 0.05,
+      roughness: 0.90,
+    });
+    this.sidewalkMat.map.repeat.set(18, 18);
+    this.sidewalkBump.repeat.set(18, 18);
+
+    const lowBlockMat = new THREE.MeshStandardMaterial({
+      color: 0xa69b8d,
+      roughness: 0.92,
+    });
+    const sharedBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+    const sharedCylGeo = new THREE.CylinderGeometry(1, 1, 1, 10);
+
+    // Collect rooftop Sintex tanks & AC units for chunk-local InstancedMesh!
     for (let gx = 0; gx < GRID_COORDS.length - 1; gx++) {
       for (let gz = 0; gz < GRID_COORDS.length - 1; gz++) {
         const bx = (GRID_COORDS[gx] + GRID_COORDS[gx + 1]) / 2;
@@ -183,60 +272,136 @@ export class MumbaiWorld {
         const blockSpan = ROAD_STEP - ROAD_WIDTH - 6; // 290m usable block
         const chunk = this.addChunk(bx, bz);
 
-        // Low-detail LOD proxy block for distant visibility (single draw call!)
+        // Low-detail LOD proxy block for distant skyline silhouette (textured warm tones, not harsh grey!)
         const proxy = new THREE.Mesh(sharedBoxGeo, lowBlockMat);
-        proxy.scale.set(220, 24, 220);
-        proxy.position.set(bx, 12, bz);
+        proxy.scale.set(220, 26, 220);
+        proxy.position.set(bx, 13, bz);
         chunk.lowGroup.add(proxy);
 
-        // High-detail sidewalk slab
-        const pad = new THREE.Mesh(new THREE.PlaneGeometry(blockSpan, blockSpan), sidewalkMat);
+        // High-detail interlocking paver sidewalk slab
+        const pad = new THREE.Mesh(new THREE.PlaneGeometry(blockSpan, blockSpan), this.sidewalkMat);
         pad.rotation.x = -Math.PI * 0.5;
         pad.position.set(bx, 0.03, bz);
         pad.receiveShadow = true;
         chunk.highGroup.add(pad);
 
-        // Curb borders around block
+        // Raised weathered black/yellow concrete curb borders around block
         const hSpan = blockSpan / 2;
-        const cN = new THREE.Mesh(new THREE.BoxGeometry(blockSpan + 1, 0.34, 0.8), curbMat);
+        const cN = new THREE.Mesh(new THREE.BoxGeometry(blockSpan + 1, 0.34, 0.9), curbMat);
         cN.position.set(bx, 0.16, bz - hSpan); chunk.highGroup.add(cN);
         const cS = cN.clone(); cS.position.z = bz + hSpan; chunk.highGroup.add(cS);
-        const cW = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.34, blockSpan + 1), curbMat);
+        const cW = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.34, blockSpan + 1), curbMat);
         cW.position.set(bx - hSpan, 0.16, bz); chunk.highGroup.add(cW);
         const cE = cW.clone(); cE.position.x = bx + hSpan; chunk.highGroup.add(cE);
 
-        // Buildings inside block (respecting fuel/garage/stand aprons!)
+        const tankMatrices = [];
+        const acMatrices = [];
+        const tmpObj = new THREE.Object3D();
+
+        // Modular Mumbai Buildings inside block
         const cellStep = 66;
+        let bIdx = 0;
         for (let lx = -99; lx <= 99; lx += cellStep) {
           for (let lz = -99; lz <= 99; lz += cellStep) {
             const wx = bx + lx;
             const wz = bz + lz;
+            bIdx++;
 
             if (FUEL_STATIONS.some((f) => Math.hypot(wx - f.x, wz - f.z) < 42)) continue;
             if (GARAGE_SPOTS.some((g) => Math.hypot(wx - g.x, wz - g.z) < 42)) continue;
             if (AUTO_STANDS.some((s) => Math.hypot(wx - s.x, wz - s.z) < 36)) continue;
 
-            // BKC / Lower Parel / Powai have glass corporate towers; older south/central have plaster blocks
             const isGlassDistrict =
               (Math.abs(wx + 320) < 160 && Math.abs(wz) < 160) || // BKC
               (Math.abs(wx + 320) < 160 && Math.abs(wz - 320) < 160) || // Lower Parel
               (wx > 180 && wz < -480); // Powai
-            const isGlass = isGlassDistrict && Math.random() < 0.55;
+            const isHeritageDistrict = wz > 300 && wx > -450 && wx < 450; // Fort / CSMT / Colaba
+
+            const isGlass = isGlassDistrict && Math.random() < 0.62;
+            const isHeritage = !isGlass && isHeritageDistrict && Math.random() < 0.6;
             const bW = 30 + Math.random() * 14;
             const bD = 30 + Math.random() * 14;
-            const bH = isGlass ? 32 + Math.random() * 42 : 14 + Math.random() * 26;
-            const texPool = isGlass ? this.facadePool.glass : this.facadePool.res;
-            const tex = texPool[Math.floor(Math.random() * texPool.length)];
-            const bMat = new THREE.MeshStandardMaterial({
-              map: tex,
-              roughness: isGlass ? 0.25 : 0.78,
-              metalness: isGlass ? 0.42 : 0.05,
-            });
+            const bH = isGlass ? 34 + Math.random() * 44 : isHeritage ? 18 + Math.random() * 18 : 16 + Math.random() * 26;
+
+            const pool = isGlass ? this.facadeMats.glass : isHeritage ? this.facadeMats.heritage : this.facadeMats.res;
+            const bMat = pool[(gx * 7 + gz * 3 + bIdx) % pool.length];
+
+            // 1. Ground-floor retail shopfront plinth (non-glass buildings)
+            const shopH = isGlass ? 0 : 4.6;
+            if (shopH > 0) {
+              const sMat = this.shopMats[bIdx % this.shopMats.length];
+              const plinth = new THREE.Mesh(sharedBoxGeo, sMat);
+              plinth.scale.set(bW + 0.5, shopH, bD + 0.5);
+              plinth.position.set(wx, shopH / 2, wz);
+              plinth.receiveShadow = true;
+              chunk.highGroup.add(plinth);
+
+              // Projecting concrete awning / canopy slab over shops
+              const awning = new THREE.Mesh(sharedBoxGeo, this.ledgeMat);
+              awning.scale.set(bW + 2.6, 0.45, bD + 2.6);
+              awning.position.set(wx, shopH + 0.1, wz);
+              chunk.detailGroup.add(awning);
+            }
+
+            // 2. Main upper building shaft
+            const shaftH = bH - shopH;
             const bld = new THREE.Mesh(sharedBoxGeo, bMat);
-            bld.scale.set(bW, bH, bD);
-            bld.position.set(wx, bH / 2, wz);
+            bld.scale.set(bW, shaftH, bD);
+            bld.position.set(wx, shopH + shaftH / 2, wz);
             bld.receiveShadow = true;
+            bld.castShadow = !isGlass; // Keep shadow cost crisp & reasonable
             chunk.highGroup.add(bld);
+
+            // 3. Projecting mid-floor concrete cornice ledges + balcony accent bands (adds 3D silhouette!)
+            if (!isGlass && bH > 18) {
+              const midY = shopH + shaftH * 0.52;
+              const cornice = new THREE.Mesh(sharedBoxGeo, this.ledgeMat);
+              cornice.scale.set(bW + 1.4, 0.55, bD + 1.4);
+              cornice.position.set(wx, midY, wz);
+              chunk.detailGroup.add(cornice);
+            }
+
+            // 4. Rooftop parapet rim
+            const parapet = new THREE.Mesh(sharedBoxGeo, this.ledgeMat);
+            parapet.scale.set(bW + 0.9, 1.1, bD + 0.9);
+            parapet.position.set(wx, bH + 0.45, wz);
+            chunk.highGroup.add(parapet);
+
+            // 5. Stairwell lift penthouse cabin on roof
+            const cabin = new THREE.Mesh(sharedBoxGeo, this.concreteMat);
+            cabin.scale.set(bW * 0.28, 3.8, bD * 0.28);
+            cabin.position.set(wx + bW * 0.18, bH + 2.4, wz - bD * 0.16);
+            chunk.detailGroup.add(cabin);
+
+            // 6. Rooftop blue Sintex water tanks (instanced!)
+            if (!isGlass) {
+              for (let t = 0; t < 2; t++) {
+                tmpObj.position.set(wx - bW * 0.22 + t * 2.4, bH + 1.9, wz + bD * 0.16);
+                tmpObj.rotation.set(0, 0, 0);
+                tmpObj.scale.set(0.95, 1.8, 0.95);
+                tmpObj.updateMatrix();
+                tankMatrices.push(tmpObj.matrix.clone());
+              }
+            }
+
+            // 7. Sidewall AC condenser boxes (instanced!)
+            for (let a = 0; a < 2; a++) {
+              tmpObj.position.set(wx + bW / 2 + 0.35, shopH + 4.5 + a * 5.2, wz + (a === 0 ? -4 : 5));
+              tmpObj.rotation.set(0, 0, 0);
+              tmpObj.scale.set(0.6, 0.85, 1.25);
+              tmpObj.updateMatrix();
+              acMatrices.push(tmpObj.matrix.clone());
+            }
+
+            // 8. Occasional rooftop Mumbai advertisement hoarding
+            if (bIdx % 5 === 0) {
+              const bb = new THREE.Mesh(
+                new THREE.BoxGeometry(11.5, 5.2, 0.5),
+                this.billboardMats[(gx + gz + bIdx) % this.billboardMats.length]
+              );
+              bb.position.set(wx, bH + 3.6, wz + bD * 0.35);
+              chunk.detailGroup.add(bb);
+            }
 
             this.colliders.push({
               minX: wx - bW / 2 - 0.8,
@@ -247,38 +412,111 @@ export class MumbaiWorld {
           }
         }
 
-        // Palms, streetlamps, bus stops & market stalls along block edges
-        for (let i = -110; i <= 110; i += 73) {
+        // Emit per-chunk InstancedMeshes for rooftop Sintex tanks & AC units (2 draw calls total!)
+        if (tankMatrices.length > 0) {
+          const im = new THREE.InstancedMesh(sharedCylGeo, this.sintexMat, tankMatrices.length);
+          tankMatrices.forEach((m, idx) => im.setMatrixAt(idx, m));
+          im.instanceMatrix.needsUpdate = true;
+          chunk.detailGroup.add(im);
+        }
+        if (acMatrices.length > 0) {
+          const im = new THREE.InstancedMesh(sharedBoxGeo, this.acMat, acMatrices.length);
+          acMatrices.forEach((m, idx) => im.setMatrixAt(idx, m));
+          im.instanceMatrix.needsUpdate = true;
+          chunk.detailGroup.add(im);
+        }
+
+        // Lively Sidewalks: Shade Trees, Curved Palms, Streetlamps, Electric Poles + Overhead Wires!
+        const polePts = [];
+        for (let i = -114; i <= 114; i += 57) {
           const edge = [
-            [bx + i, bz - hSpan + 3.5, 0],
-            [bx + i, bz + hSpan - 3.5, Math.PI],
-            [bx - hSpan + 3.5, bz + i, Math.PI * 0.5],
-            [bx + hSpan - 3.5, bz + i, -Math.PI * 0.5],
+            [bx + i, bz - hSpan + 3.2, 0],
+            [bx + i, bz + hSpan - 3.2, Math.PI],
+            [bx - hSpan + 3.2, bz + i, Math.PI * 0.5],
+            [bx + hSpan - 3.2, bz + i, -Math.PI * 0.5],
           ];
           edge.forEach(([px, pz, rot], ei) => {
-            if (Math.random() < 0.4) {
-              const p = createPalmTree(0.9 + Math.random() * 0.3);
+            const roll = (Math.abs(i) + ei * 17 + gx * 7 + gz * 3) % 10;
+            if (roll < 2) {
+              const p = createPalmTree(0.95 + Math.random() * 0.25);
               p.position.set(px, 0, pz);
               chunk.highGroup.add(p);
-            } else if (ei % 2 === 0) {
+            } else if (roll < 5) {
+              const tree = createShadeTree(0.9 + Math.random() * 0.35);
+              tree.position.set(px, 0, pz);
+              chunk.highGroup.add(tree);
+            } else if (roll < 8) {
               const lamp = createStreetLamp();
               lamp.group.position.set(px, 0, pz);
               lamp.group.rotation.y = rot;
               chunk.highGroup.add(lamp.group);
               this.streetLamps.push(lamp);
+            } else {
+              const ep = createElectricPole();
+              ep.position.set(px, 0, pz);
+              ep.rotation.y = rot;
+              chunk.detailGroup.add(ep);
+              polePts.push(new THREE.Vector3(px, 7.5, pz));
             }
           });
         }
 
-        // Bus stop shelter & market stall per block for authentic Mumbai street feel
-        const bs = createBusStopMesh();
-        bs.position.set(bx - hSpan + 2.5, 0, bz);
-        chunk.highGroup.add(bs);
+        // Lightweight overhead utility wire segments (1 single LineSegments draw call!)
+        if (polePts.length >= 2) {
+          const lineVerts = [];
+          for (let k = 0; k < polePts.length - 1; k++) {
+            const a = polePts[k];
+            const b = polePts[k + 1];
+            if (a.distanceTo(b) < 95) {
+              lineVerts.push(a.x, a.y, a.z, b.x, b.y, b.z);
+            }
+          }
+          if (lineVerts.length > 0) {
+            const wg = new THREE.BufferGeometry();
+            wg.setAttribute('position', new THREE.Float32BufferAttribute(lineVerts, 3));
+            chunk.detailGroup.add(new THREE.LineSegments(wg, this.wireMat));
+          }
+        }
 
-        const stall = createMarketStallBlock();
-        stall.position.set(bx, 0, bz + hSpan - 2.6);
-        stall.rotation.y = Math.PI * 0.5;
-        chunk.highGroup.add(stall);
+        // Bus stops (two sides), Market awnings, Vendor carts, Parked motorcycles & Police barricades
+        const bs1 = createBusStopMesh();
+        bs1.position.set(bx - hSpan + 2.6, 0, bz - 18);
+        chunk.highGroup.add(bs1);
+
+        const bs2 = createBusStopMesh();
+        bs2.position.set(bx + hSpan - 2.6, 0, bz + 18);
+        bs2.rotation.y = Math.PI;
+        chunk.detailGroup.add(bs2);
+
+        const stall1 = createMarketStallBlock();
+        stall1.position.set(bx - 22, 0, bz + hSpan - 2.8);
+        stall1.rotation.y = Math.PI * 0.5;
+        chunk.highGroup.add(stall1);
+
+        const cart1 = createVendorCartMesh(gx + gz);
+        cart1.position.set(bx + 18, 0, bz + hSpan - 3.0);
+        cart1.rotation.y = Math.PI * 0.5;
+        chunk.detailGroup.add(cart1);
+
+        const cart2 = createVendorCartMesh(gx * 2 + gz + 1);
+        cart2.position.set(bx - 18, 0, bz - hSpan + 3.0);
+        cart2.rotation.y = -Math.PI * 0.5;
+        chunk.detailGroup.add(cart2);
+
+        // Parked commuter motorcycles along market sidewalk
+        const bikeCols = [0x1e293b, 0xb91c1c, 0x1d4ed8, 0x0f766e];
+        for (let b = 0; b < 3; b++) {
+          const bike = createParkedBikeMesh(bikeCols[(b + gx + gz) % bikeCols.length]);
+          bike.position.set(bx + 32 + b * 2.2, 0, bz + hSpan - 2.2);
+          bike.rotation.y = 0.25;
+          chunk.detailGroup.add(bike);
+        }
+
+        // Yellow police barricade near block corner
+        const bar = createRoadBarricadeMesh();
+        bar.position.set(bx - hSpan + 5.2, 0, bz - hSpan + 5.2);
+        bar.rotation.y = Math.PI * 0.25;
+        chunk.detailGroup.add(bar);
       }
     }
 
@@ -289,8 +527,7 @@ export class MumbaiWorld {
       pylon.position.set(-640, 0, sz);
       seaLinkChunk.highGroup.add(pylon);
     });
-    // Coastal Marine Drive / Worli / Juhu seawall barrier
-    const seawallMat = new THREE.MeshStandardMaterial({ color: 0xdfd7c5, roughness: 0.82 });
+    const seawallMat = new THREE.MeshStandardMaterial({ color: 0xd8cfc0, roughness: 0.85 });
     for (let z = -640; z <= 640; z += 64) {
       const wall = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.15, 64), seawallMat);
       wall.position.set(-653.6, 0.58, z);
@@ -340,6 +577,81 @@ export class MumbaiWorld {
       const m = createAutoStandMesh();
       m.position.set(st.x, 0, st.z);
       this.scene.add(m);
+    });
+  }
+
+  // Only 3 InstancedMesh draw calls for ALL road micro-details across the entire city!
+  buildInstancedRoadDetails() {
+    const tmp = new THREE.Object3D();
+    const manholeMats = [];
+    const drainMats = [];
+    const breakerMats = [];
+
+    GRID_COORDS.forEach((road) => {
+      for (let pos = -580; pos <= 580; pos += 96) {
+        if (GRID_COORDS.some((c) => Math.abs(c - pos) < 30)) continue;
+        // Manhole covers on N-S road
+        tmp.position.set(road + ((pos / 96) % 2 === 0 ? -3.4 : 3.4), 0.025, pos);
+        tmp.rotation.set(0, 0, 0);
+        tmp.scale.set(1, 1, 1);
+        tmp.updateMatrix();
+        manholeMats.push(tmp.matrix.clone());
+
+        // Storm drain grates tucked by both curbs
+        tmp.position.set(road - HALF_ROAD + 0.8, 0.026, pos + 24);
+        tmp.scale.set(1, 1, 1);
+        tmp.updateMatrix();
+        drainMats.push(tmp.matrix.clone());
+
+        tmp.position.set(road + HALF_ROAD - 0.8, 0.026, pos - 24);
+        tmp.updateMatrix();
+        drainMats.push(tmp.matrix.clone());
+      }
+      // Yellow-and-black speed breakers before intersections on E-W roads
+      GRID_COORDS.forEach((ix) => {
+        const bx = ix + 44;
+        if (Math.abs(bx) < 620) {
+          tmp.position.set(bx, 0.04, road);
+          tmp.rotation.set(0, Math.PI * 0.5, 0);
+          tmp.scale.set(1, 1, 1);
+          tmp.updateMatrix();
+          breakerMats.push(tmp.matrix.clone());
+        }
+      });
+    });
+
+    const mhGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.03, 12);
+    const mhInst = new THREE.InstancedMesh(mhGeo, this.manholeMat, manholeMats.length);
+    manholeMats.forEach((m, i) => mhInst.setMatrixAt(i, m));
+    mhInst.instanceMatrix.needsUpdate = true;
+    this.scene.add(mhInst);
+
+    const drGeo = new THREE.BoxGeometry(0.85, 0.03, 1.3);
+    const drInst = new THREE.InstancedMesh(drGeo, this.drainMat, drainMats.length);
+    drainMats.forEach((m, i) => drInst.setMatrixAt(i, m));
+    drInst.instanceMatrix.needsUpdate = true;
+    this.scene.add(drInst);
+
+    const brGeo = new THREE.BoxGeometry(ROAD_WIDTH - 2.2, 0.14, 1.1);
+    const brInst = new THREE.InstancedMesh(brGeo, this.breakerMat, breakerMats.length);
+    breakerMats.forEach((m, i) => brInst.setMatrixAt(i, m));
+    brInst.instanceMatrix.needsUpdate = true;
+    this.scene.add(brInst);
+  }
+
+  // Toggle quality-dependent materials/details for LOW vs MEDIUM presets
+  applyQuality(level) {
+    const isMed = level !== 'LOW';
+    this.roadMaterials.forEach((m) => {
+      m.bumpMap = isMed ? this.roadTex.bumpMap : null;
+      m.needsUpdate = true;
+    });
+    if (this.sidewalkMat) {
+      this.sidewalkMat.bumpMap = isMed ? this.sidewalkBump : null;
+      this.sidewalkMat.needsUpdate = true;
+    }
+    this.detailGroups.forEach((g) => {
+      g.visible = isMed;
     });
   }
 
@@ -450,11 +762,11 @@ export class MumbaiWorld {
     this.roadMaterials.forEach((mat) => {
       if (wetAmount > 0.25) {
         mat.roughnessMap = this.roadTex.wetRoughnessMap;
-        mat.roughness = 0.44 - wetAmount * 0.14;
-        mat.metalness = 0.35 * wetAmount;
+        mat.roughness = 0.42 - wetAmount * 0.14;
+        mat.metalness = 0.42 * wetAmount;
       } else {
         mat.roughnessMap = null;
-        mat.roughness = 0.85;
+        mat.roughness = 0.86;
         mat.metalness = 0.04;
       }
       mat.needsUpdate = true;
@@ -464,12 +776,15 @@ export class MumbaiWorld {
   setNightFactor(nightFactor) {
     const glow = Math.max(0, Math.min(1, nightFactor));
     for (let i = 0; i < this.streetLamps.length; i++) {
-      this.streetLamps[i].glow.material.opacity = glow * 0.78;
+      this.streetLamps[i].glow.material.opacity = glow * 0.84;
+    }
+    // Warm lit building windows glow naturally at dusk/night/monsoon!
+    const winGlow = Math.max(0, (glow - 0.25) * 1.15);
+    for (let i = 0; i < this.buildingMats.length; i++) {
+      this.buildingMats[i].emissiveIntensity = winGlow;
     }
   }
 
-  // Two-tier Chunk LOD Streaming:
-  // Nearby -> highGroup visible; Mid-distance -> simplified lowGroup proxy; Far -> completely hidden
   updateStreaming(playerX, playerZ, highDist, midDist) {
     for (let i = 0; i < this.chunks.length; i++) {
       const c = this.chunks[i];
@@ -488,17 +803,12 @@ export class MumbaiWorld {
     }
   }
 
-  // True Road-Graph BFS / Dijkstra pathfinding across the 5x5 Mumbai intersection network
-  // Guarantees routes ALWAYS stay on connected roads and never cut through buildings!
   computeRoute(sx, sz, tx, tz) {
     const startNode = this.getNearestIntersection(sx, sz);
     const endNode = this.getNearestIntersection(tx, tz);
     const key = (x, z) => `${x},${z}`;
 
     const startKey = key(startNode.x, startNode.z);
-    const endKey = key(endNode.x, endNode.z);
-
-    // BFS on uniform 5x5 grid
     const queue = [[startNode.x, startNode.z]];
     const parent = new Map();
     parent.set(startKey, null);

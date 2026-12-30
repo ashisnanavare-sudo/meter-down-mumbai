@@ -171,28 +171,32 @@ export class MumbaiAutoGame {
   }
 
   initLightsAndSky() {
-    this.hemi = new THREE.HemisphereLight(0xeef6ff, 0x57534e, 0.92);
+    this.hemi = new THREE.HemisphereLight(0xcfe0f5, 0x6b5c4a, 0.88);
     this.scene.add(this.hemi);
 
-    this.sun = new THREE.DirectionalLight(0xfff1cc, 1.45);
-    this.sun.position.set(-80, 120, 60);
+    this.sun = new THREE.DirectionalLight(0xffe7ba, 1.65);
+    this.sun.position.set(-80, 115, 62);
     this.sun.castShadow = true;
-    const b = 58;
+    const b = 62;
     this.sun.shadow.camera.left = -b;
     this.sun.shadow.camera.right = b;
     this.sun.shadow.camera.top = b;
     this.sun.shadow.camera.bottom = -b;
     this.sun.shadow.camera.near = 10;
-    this.sun.shadow.camera.far = 280;
+    this.sun.shadow.camera.far = 260;
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.04;
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
 
-    this.rim = new THREE.DirectionalLight(0x93c5fd, 0.45);
-    this.rim.position.set(60, 45, -80);
+    // Subtle cool sky fill light from opposite side for realistic 3D form separation
+    this.rim = new THREE.DirectionalLight(0x9cbfe8, 0.52);
+    this.rim.position.set(70, 52, -78);
     this.scene.add(this.rim);
 
+    // 256x128 sky gradient texture so we can paint soft atmospheric clouds & warm coastal haze
     this.skyCanvas = document.createElement('canvas');
-    this.skyCanvas.width = 4;
+    this.skyCanvas.width = 256;
     this.skyCanvas.height = 128;
     this.skyCtx = this.skyCanvas.getContext('2d');
     this.skyTex = new THREE.CanvasTexture(this.skyCanvas);
@@ -381,6 +385,7 @@ export class MumbaiAutoGame {
     this.camera.updateProjectionMatrix();
 
     this.applyTrafficDensity();
+    if (this.world && this.world.applyQuality) this.world.applyQuality(safeLevel);
     this.pedestrians.forEach((p, idx) => { p.mesh.visible = idx < preset.pedCount; });
     this.rainGeo.setDrawRange(0, Math.min(this.rainCount, preset.rainCount));
     this.updateEnvFromSky();
@@ -1128,41 +1133,77 @@ export class MumbaiAutoGame {
     const skyKey = `${Math.round(dayFactor * 10)}_${this.save.settings.weather}`;
     if (skyKey !== this.lastSkyKey) {
       this.lastSkyKey = skyKey;
-      const g = this.skyCtx.createLinearGradient(0, 0, 0, 128);
+      const sc = this.skyCtx;
+      const sw = this.skyCanvas.width;
+      const sh = this.skyCanvas.height;
+      const g = sc.createLinearGradient(0, 0, 0, sh);
+      let cloudColor = 'rgba(255,250,242,0.22)';
       if (isMonsoon) {
-        g.addColorStop(0, dayFactor > 0.3 ? '#1e2c3b' : '#090d14');
-        g.addColorStop(1, dayFactor > 0.3 ? '#516579' : '#252a36');
+        g.addColorStop(0, dayFactor > 0.3 ? '#1e2c3a' : '#0a0f18');
+        g.addColorStop(0.6, dayFactor > 0.3 ? '#47596b' : '#1b2230');
+        g.addColorStop(1, dayFactor > 0.3 ? '#6b7985' : '#2a303d');
+        cloudColor = 'rgba(180,192,205,0.18)';
       } else if (isCloudy) {
-        g.addColorStop(0, dayFactor > 0.3 ? '#46617d' : '#0f172a');
-        g.addColorStop(1, dayFactor > 0.3 ? '#b5c4d2' : '#2b3342');
+        g.addColorStop(0, dayFactor > 0.3 ? '#556c82' : '#0f172a');
+        g.addColorStop(0.62, dayFactor > 0.3 ? '#9ba9b6' : '#232c3d');
+        g.addColorStop(1, dayFactor > 0.3 ? '#ced3d7' : '#353c4c');
+        cloudColor = 'rgba(236,240,244,0.24)';
       } else if (dayFactor < 0.25) {
-        g.addColorStop(0, '#0a0e1a');
-        g.addColorStop(0.65, '#1d243b');
-        g.addColorStop(1, '#3d2c2e');
-      } else if (dayFactor < 0.55) {
-        g.addColorStop(0, '#275987');
-        g.addColorStop(0.6, '#d98a6c');
-        g.addColorStop(1, '#f7d49a');
+        // Warm amber-indigo Mumbai night sky
+        g.addColorStop(0, '#070b16');
+        g.addColorStop(0.58, '#171f36');
+        g.addColorStop(1, '#362d32');
+        cloudColor = 'rgba(90,98,125,0.12)';
+      } else if (dayFactor < 0.58) {
+        // Golden hour / Sunset over Arabian Sea
+        g.addColorStop(0, '#2c4a75');
+        g.addColorStop(0.50, '#be7a5c');
+        g.addColorStop(0.84, '#ebbc83');
+        g.addColorStop(1, '#f4d9ad');
+        cloudColor = 'rgba(255,220,175,0.28)';
       } else {
-        g.addColorStop(0, '#1fa2bc');
-        g.addColorStop(0.6, '#8ad2e0');
-        g.addColorStop(1, '#f5e8c8');
+        // Natural warm Mumbai daylight (no bright neon cyan!)
+        g.addColorStop(0, '#3a6ea5');
+        g.addColorStop(0.48, '#8ab0d0');
+        g.addColorStop(0.82, '#cad5de');
+        g.addColorStop(1, '#e3d8c7');
+        cloudColor = 'rgba(255,252,246,0.32)';
       }
-      this.skyCtx.fillStyle = g;
-      this.skyCtx.fillRect(0, 0, 4, 128);
+      sc.fillStyle = g;
+      sc.fillRect(0, 0, sw, sh);
+
+      // Soft wispy horizon clouds for sky depth
+      sc.fillStyle = cloudColor;
+      for (let i = 0; i < 12; i++) {
+        const cx = ((i * 53 + 17) % sw);
+        const cy = 22 + ((i * 19) % 52);
+        const rx = 24 + (i % 4) * 14;
+        const ry = 5 + (i % 3) * 3.5;
+        sc.beginPath();
+        sc.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        sc.fill();
+      }
       this.skyTex.needsUpdate = true;
-      this.updateEnvFromSky(dayFactor > 0.3 ? 0x62666b : 0x2a272a);
+      this.updateEnvFromSky(dayFactor > 0.3 ? 0x5c5b58 : 0x262426);
     }
 
-    const weatherDim = isMonsoon ? 0.52 : isCloudy ? 0.72 : 1.0;
-    this.sun.intensity = (0.35 + dayFactor * 1.35) * weatherDim;
-    this.hemi.intensity = (0.4 + dayFactor * 0.72) * weatherDim;
-    this.scene.fog.color.setHex(
-      isMonsoon ? (dayFactor > 0.3 ? 0x45586b : 0x222630) :
-      dayFactor < 0.25 ? 0x1a1c28 :
-      dayFactor < 0.55 ? 0xdfb895 : 0xc8e4ec
+    const weatherDim = isMonsoon ? 0.50 : isCloudy ? 0.74 : 1.0;
+    this.sun.intensity = (0.34 + dayFactor * 1.48) * weatherDim;
+    this.hemi.intensity = (0.38 + dayFactor * 0.68) * weatherDim;
+    // Dynamic sun tint: cool silver at night, golden amber at sunset, warm crisp daylight at noon
+    this.sun.color.setHex(
+      isMonsoon ? 0xb8c8d8 :
+      dayFactor < 0.25 ? 0x8ea4d2 :
+      dayFactor < 0.58 ? 0xffc682 : 0xffe8c2
     );
-    this.scene.fog.density = isMonsoon ? 0.0048 : isCloudy ? 0.003 : 0.0018;
+    this.renderer.toneMappingExposure = isMonsoon ? 1.02 : dayFactor < 0.25 ? 1.12 : 1.06;
+    this.scene.fog.color.setHex(
+      isMonsoon ? (dayFactor > 0.3 ? 0x5a6875 : 0x222732) :
+      isCloudy ? (dayFactor > 0.3 ? 0xb7c0c8 : 0x28303f) :
+      dayFactor < 0.25 ? 0x1e1f2d :
+      dayFactor < 0.58 ? 0xdeb992 : 0xd6cfc2
+    );
+    this.scene.fog.density = isMonsoon ? 0.0044 : isCloudy ? 0.0026 : 0.00145;
 
     this.world.setWetness(isMonsoon ? 1 : 0);
     this.world.setNightFactor(isMonsoon ? Math.max(0.5, nightFactor) : nightFactor);
@@ -1512,6 +1553,19 @@ export class MumbaiAutoGame {
 
     const fpsEl = document.getElementById('hud-fps');
     if (fpsEl && this.save.settings.showFps) fpsEl.textContent = `${this.currentFps} FPS`;
+
+    // Real-time WebGL telemetry for profiling LOW vs MEDIUM
+    const info = this.renderer.info;
+    window.__perfStats = {
+      fps: this.currentFps,
+      graphics: this.save.settings.graphics,
+      drawCalls: info.render.calls,
+      triangles: info.render.triangles,
+      geometries: info.memory.geometries,
+      textures: info.memory.textures,
+      dynamicScale: Number(this.dynamicScale.toFixed(2)),
+      heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null,
+    };
 
     const preset = GRAPHICS_PRESETS[this.save.settings.graphics] || GRAPHICS_PRESETS.MEDIUM;
     if (this.currentFps < preset.targetFps - 6 && this.dynamicScale > preset.minPixelRatio) {

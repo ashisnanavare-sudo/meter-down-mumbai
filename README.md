@@ -33,17 +33,22 @@ A connected **5×5 arterial road grid** with chunk-based two-tier LOD streaming 
 - Live 3D rotating preview while customising **Auto Colour**, **Canopy Colour**, **Seat Design**, **Wheel Customisation**, **Headlight Colour**, and **Horn Selection**.
 - 6 performance upgrades (Engine, Brakes, Handling/Steering, Suspension, Fuel Tank, Armor/Body) plus Fuel/CNG & Repair service buttons.
 
+### Semi-Realistic 3D Graphics (v2.1.0 Upgrade)
+- **Procedural PBR Textures (`js/textures.js`):** 512×1024 weathered asphalt (tar cracks, repair patches, tire-wear polish, shoulder dust, puddle roughness maps), 512×512 interlocking paver sidewalks (+ bump map), hashed yellow intersection boxes, weathered black/yellow curbs, 512×512 multi-story residential/heritage/glass building facades with **warm night window `emissiveMap` glow**, colorful ground-floor shopfronts with rolling corrugated shutters, rooftop ad hoardings, Indian road signs (`40`, `No Parking`, warning), and soft radial contact shadow.
+- **Modular Mumbai Buildings & `THREE.InstancedMesh` (`js/world.js`):** Shared PBR material pool + shopfront plinths, awnings, floor cornices, rooftop parapets, lift penthouses, instanced **blue Sintex water tanks**, **AC condenser units**, **manhole covers**, **storm-drain grates**, and **speed breakers**. Dense sidewalks with curved coconut palms, leafy banyan/rain shade trees, BEST bus shelters, street vendor carts, parked commuter motorcycles, electric poles + overhead `LineSegments` wires, and police barricades.
+- **Natural Sky & Lighting (`js/game.js`):** Warm coastal Mumbai daylight (no bright cyan sky), painted cloud wisps, golden-hour sunset, cloudy overcast, dark monsoon rain with glossy wet-road sheen, dusk/night window glow, balanced hemisphere/sun/rim lighting, crisp shadow bias, and live `window.__perfStats` telemetry.
+
 ### Graphics, Languages, Controls & Offline PWA / APK
-- **Graphics Presets:** Strictly **`LOW`** and **`MEDIUM`** with automatic FPS monitoring and dynamic resolution scaling (optional `Show FPS` HUD toggle). Any legacy saved `'HIGH'` setting migrates safely to `'MEDIUM'`.
+- **Graphics Presets:** Strictly **`LOW`** and **`MEDIUM`** with automatic FPS monitoring and dynamic resolution scaling (optional `Show FPS` HUD toggle). `LOW` disables bump maps and secondary chunk detail groups (`detailGroups`) for smoother lower-end Android frame rates; `MEDIUM` enables full bump maps, rooftop details, overhead wires, soft shadows, and puddle reflections.
 - **Languages:** English (`en`), Marathi (`mr`), and Hindi (`hi`) via `js/i18n.js`.
 - **Weather & Day/Night:** Sunny, Cloudy, and Monsoon Rain (wet road roughness, raindrops, wiper animation, streetlights, dynamic headlights) plus toggleable Day/Night cycle.
 - **Mobile Landscape Controls:** Multi-touch pointer tracking (`pointerId` sets), adjustable layout (`Compact`, `Standard`, `Wide`), `safe-area-inset` margins, desktop keyboard fallback (`WASD`/Arrows, `Space`, `H`, `C`, `E`, `Q`/`Z`, `L`, `P`/`Esc`).
 - **Versioned Save System (`v2`):** Safe migration from `mumbai_auto_driver_3d_save_v1` → `mumbai_auto_driver_3d_save_v2`, clamping/validation, corruption recovery, `CONTINUE / PLAY`, `NEW GAME`, and two-tap `RESET SAVE` confirmation.
-- **Offline Support:** Bundled local `vendor/three.module.js`, network-first `sw.js` (`v9`) with offline cache fallback, and signed landscape fullscreen Android APK (`mumbai-auto-driver-3d.apk`) with embedded loopback HTTP server and hardware Back-button integration (`window.__handleAndroidBack`).
+- **Offline Support:** Bundled local `vendor/three.module.js`, network-first `sw.js` (`v10`) with offline cache fallback, and signed landscape fullscreen Android APK (`mumbai-auto-driver-3d.apk`, **v2.1.0**, `versionCode="3"`) with embedded loopback HTTP server and hardware Back-button integration (`window.__handleAndroidBack`).
 
 ## Links
 - **Live Web / PWA:** https://ashisnanavare-sudo.github.io/meter-down-mumbai/
-- **Direct Android APK (v2.0.0):** https://ashisnanavare-sudo.github.io/meter-down-mumbai/mumbai-auto-driver-3d.apk
+- **Direct Android APK (v2.1.0):** https://ashisnanavare-sudo.github.io/meter-down-mumbai/mumbai-auto-driver-3d.apk
 - **GitHub Repository:** https://github.com/ashisnanavare-sudo/meter-down-mumbai
 
 ## Android APK Build & Install
