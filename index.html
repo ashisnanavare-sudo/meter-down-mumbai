@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Mumbai Auto Driver 3D — Open-World Auto Rickshaw Simulator</title>
-  <meta name="description" content="Drive a realistic Mumbai black-and-yellow Kaali-Peeli auto-rickshaw across an explorable 3D open-world city featuring Ghatkopar, Kurla, Andheri, Bandra, Dadar, CST, Marine Drive, Gateway of India, and the Bandra-Worli Sea Link." />
+  <title>Meter Down Mumbai — Open-World Auto Driver 3D</title>
+  <meta name="description" content="Drive a traditional Mumbai black-and-yellow Kaali-Peeli auto-rickshaw across 20 connected areas of an explorable stylised 3D Mumbai city with passenger missions, digital fare meter, traffic AI, weather, and offline Android/PWA support." />
   <meta name="theme-color" content="#0d3b46" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -13,24 +13,25 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <canvas id="game-canvas" aria-label="Mumbai Auto Driver 3D Open World"></canvas>
+  <canvas id="game-canvas" aria-label="Meter Down Mumbai Open World"></canvas>
   <div id="toast-msg"></div>
 
   <!-- MAIN MENU -->
   <div id="main-menu" class="overlay-panel menu-screen">
     <div class="menu-brand">
-      <div class="menu-badge">OPEN-WORLD 3D · OFFLINE ANDROID SIMULATOR</div>
-      <h1 class="menu-title">MUMBAI <span>AUTO DRIVER</span> 3D</h1>
-      <p class="menu-sub">Ghatkopar · Kurla · Andheri · Bandra · Dadar · CSMT · Marine Drive · Gateway · Sea Link</p>
+      <div class="menu-badge" data-i18n="brandBadge">OPEN-WORLD 3D · OFFLINE ANDROID &amp; WEB</div>
+      <h1 class="menu-title"><span data-i18n="gameTitle">METER DOWN</span> <strong class="title-accent">MUMBAI</strong></h1>
+      <p class="menu-sub" data-i18n="gameSub">MUMBAI AUTO DRIVER · 20 AREAS · OFFLINE</p>
     </div>
 
     <div class="menu-buttons">
-      <button id="btn-play" class="menu-btn primary" type="button">PLAY</button>
-      <button id="btn-freeroam" class="menu-btn" type="button">FREE ROAM</button>
-      <button id="btn-open-missions" class="menu-btn" type="button">MISSIONS</button>
-      <button id="btn-open-garage" class="menu-btn" type="button">GARAGE</button>
-      <button id="btn-open-map" class="menu-btn" type="button">CITY MAP</button>
-      <button id="btn-open-settings" class="menu-btn" type="button">SETTINGS</button>
+      <button id="btn-play" class="menu-btn primary" type="button" data-i18n="play">CONTINUE / PLAY</button>
+      <button id="btn-newgame" class="menu-btn" type="button" data-i18n="newGame">NEW GAME</button>
+      <button id="btn-freeroam" class="menu-btn" type="button" data-i18n="freeRoam">FREE ROAM</button>
+      <button id="btn-open-missions" class="menu-btn" type="button" data-i18n="missions">PASSENGER MISSIONS</button>
+      <button id="btn-open-garage" class="menu-btn" type="button" data-i18n="garage">GARAGE</button>
+      <button id="btn-open-map" class="menu-btn" type="button" data-i18n="cityMap">CITY MAP</button>
+      <button id="btn-open-settings" class="menu-btn" type="button" data-i18n="settings">SETTINGS</button>
     </div>
   </div>
 
@@ -43,11 +44,14 @@
           <div class="minimap-dist" id="hud-dist">—</div>
         </div>
         <div class="hud-box info-wrap">
-          <div class="hud-loc" id="hud-location">Dadar · दादर</div>
+          <div class="hud-loc-row">
+            <div class="hud-loc" id="hud-location">Dadar · दादर</div>
+            <div id="hud-fps" class="fps-badge hidden">-- FPS</div>
+          </div>
           <div class="hud-mission" id="hud-mission">FREE ROAM</div>
           <div class="hud-meters">
-            <div class="meter-row"><span>FUEL</span><div class="bar"><div id="hud-fuel-bar" class="bar-fill fuel"></div></div></div>
-            <div class="meter-row"><span>AUTO</span><div class="bar"><div id="hud-hp-bar" class="bar-fill hp"></div></div></div>
+            <div class="meter-row"><span data-i18n="fuel">FUEL</span><div class="bar"><div id="hud-fuel-bar" class="bar-fill fuel"></div></div></div>
+            <div class="meter-row"><span data-i18n="auto">AUTO</span><div class="bar"><div id="hud-hp-bar" class="bar-fill hp"></div></div></div>
           </div>
         </div>
       </div>
@@ -55,6 +59,7 @@
       <div class="hud-cluster right">
         <div class="hud-box money-box">
           <div id="hud-money" class="money-val">₹500</div>
+          <div class="meter-inline"><small data-i18n="meterLabel">METER</small> <strong id="hud-meter">—</strong></div>
           <div class="speed-inline"><span id="hud-speed">0</span> <small>KM/H</small></div>
         </div>
         <div class="hud-tools">
@@ -73,7 +78,7 @@
   </div>
 
   <!-- LANDSCAPE TOUCH CONTROLS -->
-  <div id="touch-controls" class="hidden">
+  <div id="touch-controls" class="layout-standard hidden">
     <div class="tc-left">
       <button id="tc-left" class="tc-btn steer" type="button" aria-label="Steer Left">◀</button>
       <button id="tc-right" class="tc-btn steer" type="button" aria-label="Steer Right">▶</button>
@@ -90,11 +95,11 @@
   <!-- PAUSE MENU -->
   <div id="pause-menu" class="overlay-panel modal-bg hidden">
     <div class="modal-card">
-      <h2>PAUSED</h2>
-      <p class="modal-note">Controls: WASD / Arrows Drive · Space Handbrake · C Camera · H Horn · E Interact · Q/Z Blinkers · L Lights</p>
+      <h2 data-i18n="paused">PAUSED</h2>
+      <p class="modal-note">Controls: WASD / Arrows Drive · Space Handbrake · C Camera · H Horn · E Interact · Q/Z Blinkers · L Lights · P/Esc Pause</p>
       <div class="modal-actions">
-        <button id="btn-resume" class="btn-small gold" type="button">RESUME</button>
-        <button id="btn-pause-menu" class="btn-small" type="button">MAIN MENU</button>
+        <button id="btn-resume" class="btn-small gold" type="button" data-i18n="resume">RESUME</button>
+        <button id="btn-pause-menu" class="btn-small" type="button" data-i18n="mainMenu">MAIN MENU</button>
       </div>
     </div>
   </div>
@@ -103,12 +108,14 @@
   <div id="missions-menu" class="overlay-panel modal-bg hidden">
     <div class="modal-card wide">
       <div class="modal-head">
-        <h2>PASSENGER MISSIONS</h2>
-        <button id="btn-close-missions" class="btn-small" type="button">CLOSE</button>
+        <h2 data-i18n="missions">PASSENGER MISSIONS</h2>
+        <button id="btn-close-missions" class="btn-small" type="button" data-i18n="close">CLOSE</button>
       </div>
-      <div class="modal-section-title">Available Fares</div>
+      <div class="modal-section-title" data-i18n="economySummary">Economy Summary</div>
+      <div id="economy-summary" class="econ-grid"></div>
+      <div class="modal-section-title" data-i18n="availableFares">Available Passenger Rides</div>
       <div id="missions-available" class="scroll-list"></div>
-      <div class="modal-section-title">Mission History</div>
+      <div class="modal-section-title" data-i18n="missionHistory">Mission History</div>
       <div id="missions-history" class="scroll-list small"></div>
     </div>
   </div>
@@ -117,17 +124,17 @@
   <div id="garage-menu" class="overlay-panel garage-overlay hidden">
     <div class="garage-sidebar">
       <div class="modal-head">
-        <h2>AUTO GARAGE</h2>
+        <h2 data-i18n="garage">GARAGE</h2>
         <span id="garage-money" class="money-pill">₹500</span>
       </div>
       <div class="service-row">
-        <button id="btn-repair-garage" class="btn-small gold" type="button">REPAIR</button>
-        <button id="btn-refuel-garage" class="btn-small green" type="button">REFUEL</button>
-        <button id="btn-close-garage" class="btn-small" type="button">DRIVE</button>
+        <button id="btn-repair-garage" class="btn-small gold" type="button" data-i18n="repair">REPAIR</button>
+        <button id="btn-refuel-garage" class="btn-small green" type="button" data-i18n="refuel">REFUEL</button>
+        <button id="btn-close-garage" class="btn-small" type="button" data-i18n="drive">DRIVE</button>
       </div>
-      <div class="modal-section-title">Performance Upgrades</div>
+      <div class="modal-section-title" data-i18n="upgrades">Performance Upgrades</div>
       <div id="upgrades-list" class="scroll-list"></div>
-      <div class="modal-section-title">Auto Customisation</div>
+      <div class="modal-section-title" data-i18n="customisation">Auto Customisation</div>
       <div id="custom-list" class="scroll-list"></div>
     </div>
   </div>
@@ -136,52 +143,96 @@
   <div id="city-map-menu" class="overlay-panel modal-bg hidden">
     <div class="modal-card wide">
       <div class="modal-head">
-        <h2>MUMBAI CITY MAP</h2>
-        <button id="btn-close-map" class="btn-small" type="button">CLOSE</button>
+        <h2 data-i18n="cityMap">CITY MAP</h2>
+        <button id="btn-close-map" class="btn-small" type="button" data-i18n="close">CLOSE</button>
       </div>
       <canvas id="full-map-canvas" width="520" height="360"></canvas>
-      <div class="modal-section-title">Set GPS Waypoint (9 Locations)</div>
+      <div class="map-legend">
+        <span class="leg-item"><i class="leg-dot fuel"></i>Fuel/CNG</span>
+        <span class="leg-item"><i class="leg-sq garage"></i>Garage</span>
+        <span class="leg-item"><i class="leg-dot stand"></i>Auto Stand</span>
+        <span class="leg-item"><i class="leg-dot player"></i>You</span>
+      </div>
+      <div class="modal-section-title" data-i18n="mapHint">Tap any Mumbai location to set GPS route (20 connected areas — stylised grid)</div>
       <div id="map-location-btns" class="loc-grid"></div>
     </div>
   </div>
 
   <!-- SETTINGS PANEL -->
   <div id="settings-menu" class="overlay-panel modal-bg hidden">
-    <div class="modal-card">
+    <div class="modal-card settings-card">
       <div class="modal-head">
-        <h2>SETTINGS</h2>
-        <button id="btn-close-settings" class="btn-small" type="button">CLOSE</button>
+        <h2 data-i18n="settings">SETTINGS</h2>
+        <button id="btn-close-settings" class="btn-small" type="button" data-i18n="close">CLOSE</button>
       </div>
       <div class="setting-row">
-        <span>Graphics Quality</span>
+        <span data-i18n="language">Language</span>
+        <div class="seg-row">
+          <button class="seg-btn" data-lang="en" type="button">English</button>
+          <button class="seg-btn" data-lang="mr" type="button">मराठी</button>
+          <button class="seg-btn" data-lang="hi" type="button">हिन्दी</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <span data-i18n="graphicsQuality">Graphics Quality</span>
         <div class="seg-row">
           <button class="seg-btn" data-gfx="LOW" type="button">LOW</button>
           <button class="seg-btn" data-gfx="MEDIUM" type="button">MEDIUM</button>
-          <button class="seg-btn" data-gfx="HIGH" type="button">HIGH</button>
         </div>
       </div>
       <div class="setting-row">
-        <span>Weather</span>
+        <span data-i18n="trafficDensity">Traffic Density</span>
         <div class="seg-row">
-          <button class="seg-btn" data-weather="sunny" type="button">Sunny</button>
-          <button class="seg-btn" data-weather="cloudy" type="button">Cloudy</button>
-          <button class="seg-btn" data-weather="monsoon" type="button">Monsoon</button>
+          <button class="seg-btn" data-density="low" type="button" data-i18n="densityLow">Low</button>
+          <button class="seg-btn" data-density="normal" type="button" data-i18n="densityNormal">Normal</button>
         </div>
       </div>
       <div class="setting-row">
-        <label for="vol-music">Music Volume</label>
+        <span data-i18n="weather">Weather</span>
+        <div class="seg-row">
+          <button class="seg-btn" data-weather="sunny" type="button" data-i18n="rainSunny">Sunny</button>
+          <button class="seg-btn" data-weather="cloudy" type="button" data-i18n="rainCloudy">Cloudy</button>
+          <button class="seg-btn" data-weather="monsoon" type="button" data-i18n="rainMonsoon">Monsoon</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <span data-i18n="controlsLayout">Touch Control Layout</span>
+        <div class="seg-row">
+          <button class="seg-btn" data-layout="compact" type="button" data-i18n="layoutCompact">Compact</button>
+          <button class="seg-btn" data-layout="standard" type="button" data-i18n="layoutStandard">Standard</button>
+          <button class="seg-btn" data-layout="wide" type="button" data-i18n="layoutWide">Wide</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <label for="steer-sens" data-i18n="steerSens">Steering Sensitivity</label>
+        <input id="steer-sens" type="range" min="60" max="160" value="100" />
+      </div>
+      <div class="setting-row">
+        <label for="cam-sens" data-i18n="camSens">Camera Smoothness</label>
+        <input id="cam-sens" type="range" min="50" max="160" value="100" />
+      </div>
+      <div class="setting-row">
+        <label for="toggle-daycycle" data-i18n="dayNightCycle">Day / Night Cycle</label>
+        <input id="toggle-daycycle" class="toggle-chk" type="checkbox" checked />
+      </div>
+      <div class="setting-row">
+        <label for="toggle-fps" data-i18n="fpsLabel">Show FPS</label>
+        <input id="toggle-fps" class="toggle-chk" type="checkbox" />
+      </div>
+      <div class="setting-row">
+        <label for="vol-music" data-i18n="musicVol">Music Volume</label>
         <input id="vol-music" type="range" min="0" max="100" value="55" />
       </div>
       <div class="setting-row">
-        <label for="vol-sfx">Effects Volume</label>
+        <label for="vol-sfx" data-i18n="sfxVol">Effects Volume</label>
         <input id="vol-sfx" type="range" min="0" max="100" value="85" />
       </div>
       <div class="setting-row">
-        <label for="vol-ambient">Ambient Volume</label>
+        <label for="vol-ambient" data-i18n="ambientVol">Ambient Volume</label>
         <input id="vol-ambient" type="range" min="0" max="100" value="65" />
       </div>
       <div class="modal-actions">
-        <button id="btn-reset-save" class="btn-small danger" type="button">RESET SAVE</button>
+        <button id="btn-reset-save" class="btn-small danger" type="button" data-i18n="resetSave">RESET SAVE</button>
       </div>
     </div>
   </div>

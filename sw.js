@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mumbai-auto-driver-3d-v6';
+const CACHE_NAME = 'mumbai-auto-driver-3d-v9';
 const ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const ASSETS = [
   './icon-192.png',
   './icon-512.png',
   './vendor/three.module.js',
+  './js/i18n.js',
   './js/data.js',
   './js/save.js',
   './js/textures.js',

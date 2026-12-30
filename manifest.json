@@ -1,7 +1,7 @@
 {
-  "name": "Mumbai Auto Driver 3D",
-  "short_name": "Mumbai Auto 3D",
-  "description": "Realistic 3D open-world Mumbai Auto Rickshaw Driving Simulator for Android.",
+  "name": "Meter Down Mumbai — Auto Driver 3D",
+  "short_name": "Meter Down",
+  "description": "Open-world 3D Mumbai auto-rickshaw simulator with 20 connected areas, passenger missions, digital fare meter, traffic AI, weather, and offline Android/PWA support.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

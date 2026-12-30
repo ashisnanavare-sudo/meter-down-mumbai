@@ -1,53 +1,65 @@
-# Mumbai Auto Driver 3D
+# Meter Down Mumbai — Open-World Auto Driver 3D
 
-A playable, offline-capable **3D Open-World Mumbai Auto-Rickshaw Driving Simulator** built by preserving and upgrading the existing Three.js + Vanilla HTML/CSS/JS + Web Audio + PWA stack, packaged with a native **Android APK** wrapper.
+A playable, offline-capable **3D Open-World Mumbai Auto-Rickshaw Driving Simulator** built by preserving and upgrading the existing **Three.js + Vanilla HTML/CSS/JS + Web Audio + PWA** stack, packaged with a signed native **Android APK** wrapper.
 
-> **Architecture Note (Unity vs. Preserved Stack):** Unity is not installed in this environment, and Section 2 of the specification instructs preserving the existing 3D game engine when already present. The existing `Three.js` + `Web Audio` + `PWA` architecture was therefore preserved and upgraded into a full modular open-world simulator, with a reproducible pure-Android-SDK APK build under `mumbai-auto-driver-android/`.
+> **Architecture Note:** Per the upgrade specification, Three.js, Vanilla JavaScript, HTML/CSS, the existing 3D auto model, save compatibility, PWA service worker, and Android APK wrapper were preserved and upgraded rather than rebuilt from scratch in another engine.
 
-## Implemented Features
-- **Connected 3×3 Open-World Mumbai Map** with chunk-based visibility streaming & road-grid GPS pathfinding:
-  1. **Ghatkopar** (Metro viaduct corridor & residential towers)
-  2. **Kurla** (Railway plaza & market)
-  3. **Andheri** (Commercial hub & flyover corridor)
-  4. **Bandra** (Station plaza & garage bay)
-  5. **Dadar** (TT Circle intersection, central hub & fuel station)
-  6. **CST / CSMT** (Gothic domed railway station landmark)
-  7. **Marine Drive** (Seawall promenade & coastal road)
-  8. **Gateway of India** (Indo-Saracenic monumental arch overlooking the Arabian Sea)
-  9. **Bandra-Worli Sea Link** (Cable-stayed suspension pylons along the west coast)
-- **Player Auto-Rickshaw (Bajaj RE Kaali-Peeli)**:
-  - 3 functional rotating wheels (front wheel pivots with steering handlebar)
-  - Acceleration, braking, reverse, handbrake drift, spring suspension pitch/roll/bounce
-  - Dynamic headlights (`SpotLight` + additive halos), brake lights, blinking left/right amber turn indicators with relay clicks, animated monsoon windshield wiper, horn (2 styles), fuel consumption, collision damage & repair
-  - Exterior Chase, Wide Chase, and **Interior Cockpit** camera views
-- **Traffic AI & Pedestrians**:
-  - Object-pooled BEST double-decker red buses, Kaali-Peeli taxis, cars, trucks, motorcycles, delivery scooters, and other autos
-  - Lane following (Indian left-hand driving), red/amber/green traffic signals at all 9 major intersections, safe player distance stops, and sidewalk pedestrians
-- **Passenger Mission System**:
-  - Waiting passengers with pulsing pickup beacons, proximity `PICK UP` prompt, seated passenger mesh inside auto, meter flag flips down, GPS route line & distance to drop-off, ₹ fare payout, and saved **Mission History**
-- **Open-World Systems & Economy**:
-  - Free Roam mode, Passenger Mission mode, Garage & Auto Customisation (paint themes, canopy hoods, headlight tints, horns), 6 performance upgrades, 4 Fuel/CNG & Repair bays, persistent `localStorage` Save & Continue
-- **Day/Night Cycle & Weather**:
-  - Dynamic 24-hour sun/lighting cycle, Sunny / Cloudy / Monsoon Rain modes, procedural wet-road puddle roughness maps, streetlight glow halos, dynamic PMREM sky reflections
-- **Graphics & Audio**:
-  - Graphics presets: `LOW`, `MEDIUM`, `HIGH` (auto-detected for Android)
-  - Separate `Music`, `Effects`, and `Ambient` volume sliders (2-stroke Bajaj engine idle/accel chatter, horn, indicator clicks, brake screech, city/rain ambience, mission chimes, royalty-free street music)
-- **100% Offline Play & Android APK**:
-  - Local `vendor/three.module.js` (no CDN dependency required)
-  - Service worker (`sw.js`) caches all assets for offline PWA play
-  - Landscape-locked fullscreen signed Android APK (`mumbai-auto-driver-3d.apk`) with an embedded loopback HTTP server so ES modules + WebGL + `localStorage` work completely offline
+## Features (v2.0.0 Upgrade)
 
-## Controls
-- **Desktop**: `WASD` / `Arrow Keys` Drive · `Space` Handbrake · `H` Horn · `C` Camera · `E` Interact (Pick Up / Drop Off / Refuel / Garage) · `Q` / `Z` Left/Right Indicators · `L` Headlights · `P` / `Esc` Pause
-- **Android Touch (Landscape)**: `◀` / `▶` Steer · `GAS` · `BRK` · `REV` · `HB` · `HORN` · HUD quick toggles for Indicators, Headlights, Camera, Garage, City Map & Pause
+### Open-World Mumbai Map (20 Connected Areas — Stylised Grid)
+A connected **5×5 arterial road grid** with chunk-based two-tier LOD streaming (`highGroup` detailed blocks nearby, `lowGroup` proxy meshes mid-distance, hidden far away), 25 signalised intersections with zebra crossings, left-hand Indian traffic, bus stops, market stalls, 6 fuel/CNG stations, 3 garages, 6 auto stands, coastal seawall, elevated Metro viaduct, Bandra-Worli Sea Link pylons, CSMT station, and Gateway of India.
 
-## Android APK Installation
+- **Original 9 locations (preserved & upgraded):** Ghatkopar, Kurla, Andheri, Bandra, Dadar, CSMT, Marine Drive, Gateway of India, Bandra-Worli Sea Link.
+- **Expanded 11 locations:** Powai, Vikhroli, Sion, Chembur, Santacruz, Juhu, Worli, Lower Parel, Fort, Colaba, BKC.
+
+> *Geographic honesty note:* Locations are arranged on an original, stylised 5×5 game grid for smooth mobile driving and BFS road-network GPS pathfinding — not a 1:1 GPS replica of Mumbai street geometry.
+
+### Auto-Rickshaw Driving & Camera
+- Detailed black-and-yellow Kaali-Peeli 3-wheel auto with clear hollow 4-bar windshield frame, animated monsoon wiper, pivoting front wheel/handlebar, spinning rear wheels, spring suspension pitch/roll/bump response, headlights (`SpotLight` + halos), brake lights, blinking left/right indicators with relay clicks, fuel consumption, collision damage, and repair.
+- Natural steering return, configurable steering sensitivity, and adjustable camera smoothness.
+- **3 Camera Views:** Close Chase, Wide Chase, and **Interior Cockpit** (unobstructed forward view through transparent windshield).
+
+### Passenger Missions & Configurable Fare Meter Economy
+- **Primary gameplay loop:** Accept rides → drive to pickup beacon → `PICK UP` → meter flag drops down → BFS GPS route to drop-off → `DROP OFF` → fare collected & saved to Mission History.
+- **Configurable `FARE_RULES`** in `js/data.js`: base fare (`₹23`), distance rate, waiting charge, night surcharge, monsoon bonus, fuel/repair costs, and 8 ride types (`short`, `long`, `station`, `market`, `airport`, `tourist`, `night`, `rain`).
+- **Economy Summary:** Tracks Today's Earnings, Total Earned, Fuel Spent, Repairs, and Garage Spend.
+
+### Traffic AI & Pedestrians
+- Object-pooled **BEST buses**, Kaali-Peeli taxis, private cars, **delivery vans**, trucks, motorcycles, scooters, and other auto-rickshaws.
+- Indian left-hand lane driving, red/amber/green signals at the nearest intersection (`getNearestIntersection`), safe following distances behind both the player and other lane traffic, and simplified updates for distant vehicles.
+- Articulated sidewalk pedestrians with configurable density reduced automatically on `LOW` graphics.
+
+### Garage & Auto Customisation
+- Live 3D rotating preview while customising **Auto Colour**, **Canopy Colour**, **Seat Design**, **Wheel Customisation**, **Headlight Colour**, and **Horn Selection**.
+- 6 performance upgrades (Engine, Brakes, Handling/Steering, Suspension, Fuel Tank, Armor/Body) plus Fuel/CNG & Repair service buttons.
+
+### Graphics, Languages, Controls & Offline PWA / APK
+- **Graphics Presets:** Strictly **`LOW`** and **`MEDIUM`** with automatic FPS monitoring and dynamic resolution scaling (optional `Show FPS` HUD toggle). Any legacy saved `'HIGH'` setting migrates safely to `'MEDIUM'`.
+- **Languages:** English (`en`), Marathi (`mr`), and Hindi (`hi`) via `js/i18n.js`.
+- **Weather & Day/Night:** Sunny, Cloudy, and Monsoon Rain (wet road roughness, raindrops, wiper animation, streetlights, dynamic headlights) plus toggleable Day/Night cycle.
+- **Mobile Landscape Controls:** Multi-touch pointer tracking (`pointerId` sets), adjustable layout (`Compact`, `Standard`, `Wide`), `safe-area-inset` margins, desktop keyboard fallback (`WASD`/Arrows, `Space`, `H`, `C`, `E`, `Q`/`Z`, `L`, `P`/`Esc`).
+- **Versioned Save System (`v2`):** Safe migration from `mumbai_auto_driver_3d_save_v1` → `mumbai_auto_driver_3d_save_v2`, clamping/validation, corruption recovery, `CONTINUE / PLAY`, `NEW GAME`, and two-tap `RESET SAVE` confirmation.
+- **Offline Support:** Bundled local `vendor/three.module.js`, network-first `sw.js` (`v9`) with offline cache fallback, and signed landscape fullscreen Android APK (`mumbai-auto-driver-3d.apk`) with embedded loopback HTTP server and hardware Back-button integration (`window.__handleAndroidBack`).
+
+## Links
+- **Live Web / PWA:** https://ashisnanavare-sudo.github.io/meter-down-mumbai/
+- **Direct Android APK (v2.0.0):** https://ashisnanavare-sudo.github.io/meter-down-mumbai/mumbai-auto-driver-3d.apk
+- **GitHub Repository:** https://github.com/ashisnanavare-sudo/meter-down-mumbai
+
+## Android APK Build & Install
+### Install on Phone
 1. Download `mumbai-auto-driver-3d.apk` onto your Android phone.
-2. Tap the APK file and allow **"Install unknown apps"** if prompted.
-3. Open **Mumbai Auto 3D** — it launches directly in landscape fullscreen and works 100% offline.
+2. Tap the file and allow **"Install unknown apps"** if prompted.
+3. Open **Meter Down Mumbai** (launches in landscape fullscreen, works offline).
+
+### Rebuild Locally (Android SDK 35 + Java 21)
+```bash
+cd /home/antigravity/mumbai-auto-driver-android
+bash build_apk.sh
+```
+The script compiles resources with `aapt2`, compiles `MainActivity.java`, converts to DEX with `d8`, packs and `zipalign`s, signs to a temporary `mumbai-auto-driver-3d-next.apk`, verifies with `apksigner verify`, and only replaces `mumbai-auto-driver-3d.apk` after verification passes.
 
 ## Honest Scope Notes
-- Vehicle physics use a custom responsive 3-wheel arcade-sim model with spring suspension, rather than Unity `WheelCollider`.
-- Procedural PBR canvas textures (asphalt, bump, wet puddles, facades, AO gradients, tire tread) are used instead of externally licensed photographic textures or Unity HDRI assets.
-- All landmarks are stylized original low/mid-poly procedural meshes built for smooth mobile WebGL frame rates.
-- An automated headless test confirmed all JS modules compile, the local server renders the game, and the APK passes `apksigner verify`; testing on a physical Android device is recommended to tune touch ergonomics and target-device frame rates.
+- Vehicle physics use a custom responsive 3-wheel simulation model with spring suspension rather than a third-party rigid-body engine.
+- Textures and landmarks are procedural canvas/Three.js assets optimised for offline mobile WebGL without external CDNs.
+- Automated module/DOM/save-migration checks, `apksigner verify`, and headless browser regression testing passed; physical Android device testing is still recommended to validate real-device frame rates, touch ergonomics, and Android Back-button UX.

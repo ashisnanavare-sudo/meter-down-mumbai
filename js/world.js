@@ -1,12 +1,14 @@
-// Connected Open-World Mumbai City Builder, Chunk Streaming, Traffic Signals & GPS Pathfinding
+// Connected 5x5 Open-World Mumbai City (20 Areas), Chunk LOD Streaming, Signals & Road-Graph GPS
 import * as THREE from '../vendor/three.module.js';
 import {
   GRID_COORDS,
+  ROAD_STEP,
   ROAD_WIDTH,
   HALF_ROAD,
   LOCATIONS,
   FUEL_STATIONS,
   GARAGE_SPOTS,
+  AUTO_STANDS,
 } from './data.js';
 import {
   createRoadTextures,
@@ -22,6 +24,9 @@ import {
   createSeaLinkPylon,
   createFuelStationMesh,
   createGarageBayMesh,
+  createAutoStandMesh,
+  createBusStopMesh,
+  createMarketStallBlock,
   createPalmTree,
   createMetroViaductSegment,
   createStreetLamp,
@@ -30,30 +35,49 @@ import {
 export class MumbaiWorld {
   constructor(scene) {
     this.scene = scene;
-    this.chunks = []; // { x, z, group }
+    this.chunks = []; // { x, z, highGroup, lowGroup }
     this.colliders = []; // { minX, maxX, minZ, maxZ }
-    this.signals = []; // { x, z, nsMats: {r,y,g}, ewMats: {r,y,g} }
+    this.signals = []; // { x, z, nsMats, ewMats, nsState, ewState }
     this.streetLamps = []; // { glow }
     this.roadMaterials = [];
+
     this.roadTex = createRoadTextures();
     this.curbTex = createCurbTexture();
     this.sidewalkTex = createSidewalkTexture();
     this.zebraTex = createZebraTexture();
 
+    // Shared building facade textures (memory reuse instead of per-building canvas creation!)
+    this.facadePool = {
+      res: [
+        createBuildingFacadeTexture('#e8d5b7', false),
+        createBuildingFacadeTexture('#f3e5ab', false),
+        createBuildingFacadeTexture('#d6ccc2', false),
+        createBuildingFacadeTexture('#e5b8a4', false),
+        createBuildingFacadeTexture('#d8e2dc', false),
+      ],
+      glass: [
+        createBuildingFacadeTexture('#1e4e79', true),
+        createBuildingFacadeTexture('#0f766e', true),
+        createBuildingFacadeTexture('#334155', true),
+        createBuildingFacadeTexture('#2563eb', true),
+      ],
+    };
+
     this.buildBaseWorld();
   }
 
   addChunk(cx, cz) {
-    const g = new THREE.Group();
-    this.scene.add(g);
-    const chunk = { x: cx, z: cz, group: g };
+    const highGroup = new THREE.Group();
+    const lowGroup = new THREE.Group();
+    this.scene.add(highGroup);
+    this.scene.add(lowGroup);
+    const chunk = { x: cx, z: cz, highGroup, lowGroup };
     this.chunks.push(chunk);
     return chunk;
   }
 
   buildBaseWorld() {
-    // 1. Arabian Sea to the West & South of Marine Drive / Gateway
-    const seaGeo = new THREE.PlaneGeometry(1800, 1800);
+    // 1. Arabian Sea (West & South coastline)
     this.seaMat = new THREE.MeshStandardMaterial({
       color: 0x0e7490,
       roughness: 0.22,
@@ -61,26 +85,20 @@ export class MumbaiWorld {
       emissive: 0x083344,
       emissiveIntensity: 0.18,
     });
-    const sea = new THREE.Mesh(seaGeo, this.seaMat);
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(2800, 2800), this.seaMat);
     sea.rotation.x = -Math.PI * 0.5;
     sea.position.set(-200, -1.6, 200);
     this.scene.add(sea);
 
-    // City base slab (sits slightly below roads, east of Sea Link coastline)
+    // Base land slab spanning the 5x5 city east of the Arabian Sea coast
     const landMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.95 });
-    const land = new THREE.Mesh(new THREE.PlaneGeometry(980, 1020), landMat);
+    const land = new THREE.Mesh(new THREE.PlaneGeometry(1420, 1460), landMat);
     land.rotation.x = -Math.PI * 0.5;
-    land.position.set(70, -0.18, 0);
+    land.position.set(50, -0.18, 0);
     land.receiveShadow = true;
     this.scene.add(land);
 
-    // Coastal strip for Marine Drive & Bandra-Worli approach
-    const coastStrip = new THREE.Mesh(new THREE.PlaneGeometry(70, 960), landMat);
-    coastStrip.rotation.x = -Math.PI * 0.5;
-    coastStrip.position.set(-420, -0.16, 0);
-    this.scene.add(coastStrip);
-
-    // Shared road material (dynamically switched to wetRoughnessMap during rain!)
+    // Shared road materials (switchable to wet puddle roughness map during monsoon!)
     this.roadMatNS = new THREE.MeshStandardMaterial({
       map: this.roadTex.map.clone(),
       bumpMap: this.roadTex.bumpMap,
@@ -89,7 +107,7 @@ export class MumbaiWorld {
       metalness: 0.04,
     });
     this.roadMatNS.map.needsUpdate = true;
-    this.roadMatNS.map.repeat.set(1, 28);
+    this.roadMatNS.map.repeat.set(1, 38);
 
     this.roadMatEW = new THREE.MeshStandardMaterial({
       map: this.roadTex.map.clone(),
@@ -99,12 +117,10 @@ export class MumbaiWorld {
       metalness: 0.04,
     });
     this.roadMatEW.map.needsUpdate = true;
-    this.roadMatEW.map.repeat.set(1, 28);
-
+    this.roadMatEW.map.repeat.set(1, 38);
     this.roadMaterials.push(this.roadMatNS, this.roadMatEW);
 
-    const span = 940;
-    // 3 North-South Avenues (X = -420, 0, +420)
+    const span = 1380;
     GRID_COORDS.forEach((rx) => {
       const road = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH, span), this.roadMatNS);
       road.rotation.x = -Math.PI * 0.5;
@@ -112,8 +128,6 @@ export class MumbaiWorld {
       road.receiveShadow = true;
       this.scene.add(road);
     });
-
-    // 3 East-West Avenues (Z = -420, 0, +420)
     GRID_COORDS.forEach((rz) => {
       const road = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH, span), this.roadMatEW);
       road.rotation.x = -Math.PI * 0.5;
@@ -123,11 +137,11 @@ export class MumbaiWorld {
       this.scene.add(road);
     });
 
-    // Yellow-black curb strips along roads + Intersections with Zebra crossings & Traffic Signals
     const intMat = new THREE.MeshStandardMaterial({ color: 0x2d3138, roughness: 0.82 });
     const zebraMat = new THREE.MeshBasicMaterial({ map: this.zebraTex, transparent: true, opacity: 0.88, depthWrite: false });
     const curbMat = new THREE.MeshStandardMaterial({ map: this.curbTex, roughness: 0.8 });
 
+    // Intersections, signals, zebra crossings & location signs (all 25 junctions!)
     GRID_COORDS.forEach((ix) => {
       GRID_COORDS.forEach((iz) => {
         const box = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH + 0.4, ROAD_WIDTH + 0.4), intMat);
@@ -136,7 +150,6 @@ export class MumbaiWorld {
         box.receiveShadow = true;
         this.scene.add(box);
 
-        // 4 zebra crossings
         [
           [0, -(HALF_ROAD + 2.6), 0],
           [0, HALF_ROAD + 2.6, 0],
@@ -150,156 +163,165 @@ export class MumbaiWorld {
           this.scene.add(z);
         });
 
-        // Traffic Signal Group at intersection
         this.createIntersectionSignals(ix, iz);
 
-        // Neighborhood Signboard
         const loc = LOCATIONS.find((l) => l.x === ix && l.z === iz);
         if (loc) this.addLocationSign(ix, iz, loc);
       });
     });
 
-    // Build 4 main city block quadrants as streamable chunks + perimeter chunks
-    const blockCenters = [
-      [-210, -210],
-      [210, -210],
-      [-210, 210],
-      [210, 210],
-    ];
-    const buildingColors = ['#e8d5b7', '#f3e5ab', '#d6ccc2', '#cbd5e1', '#e5b8a4', '#d8e2dc', '#f5ebe0'];
-    const glassColors = ['#1e4e79', '#0f766e', '#334155', '#2563eb'];
-
+    // Build all 16 city block quadrants (4x4 blocks inside 5x5 grid) as LOD-streamable chunks!
     const sidewalkMat = new THREE.MeshStandardMaterial({ map: this.sidewalkTex, roughness: 0.9 });
-    sidewalkMat.map.repeat.set(16, 16);
+    sidewalkMat.map.repeat.set(14, 14);
+    const lowBlockMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.92 });
+    const sharedBoxGeo = new THREE.BoxGeometry(1, 1, 1);
 
-    blockCenters.forEach(([bx, bz]) => {
-      const chunk = this.addChunk(bx, bz);
-      const pad = new THREE.Mesh(new THREE.PlaneGeometry(390, 390), sidewalkMat);
-      pad.rotation.x = -Math.PI * 0.5;
-      pad.position.set(bx, 0.03, bz);
-      pad.receiveShadow = true;
-      chunk.group.add(pad);
+    for (let gx = 0; gx < GRID_COORDS.length - 1; gx++) {
+      for (let gz = 0; gz < GRID_COORDS.length - 1; gz++) {
+        const bx = (GRID_COORDS[gx] + GRID_COORDS[gx + 1]) / 2;
+        const bz = (GRID_COORDS[gz] + GRID_COORDS[gz + 1]) / 2;
+        const blockSpan = ROAD_STEP - ROAD_WIDTH - 6; // 290m usable block
+        const chunk = this.addChunk(bx, bz);
 
-      // Curb rim around block
-      const curbN = new THREE.Mesh(new THREE.BoxGeometry(392, 0.35, 0.8), curbMat);
-      curbN.position.set(bx, 0.16, bz - 195);
-      chunk.group.add(curbN);
-      const curbS = curbN.clone();
-      curbS.position.z = bz + 195;
-      chunk.group.add(curbS);
-      const curbW = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.35, 392), curbMat);
-      curbW.position.set(bx - 195, 0.16, bz);
-      chunk.group.add(curbW);
-      const curbE = curbW.clone();
-      curbE.position.x = bx + 195;
-      chunk.group.add(curbE);
+        // Low-detail LOD proxy block for distant visibility (single draw call!)
+        const proxy = new THREE.Mesh(sharedBoxGeo, lowBlockMat);
+        proxy.scale.set(220, 24, 220);
+        proxy.position.set(bx, 12, bz);
+        chunk.lowGroup.add(proxy);
 
-      // Populate procedural Mumbai buildings inside each block (respecting fuel/garage setbacks!)
-      const step = 62;
-      for (let lx = -142; lx <= 142; lx += step) {
-        for (let lz = -142; lz <= 142; lz += step) {
-          const wx = bx + lx;
-          const wz = bz + lz;
+        // High-detail sidewalk slab
+        const pad = new THREE.Mesh(new THREE.PlaneGeometry(blockSpan, blockSpan), sidewalkMat);
+        pad.rotation.x = -Math.PI * 0.5;
+        pad.position.set(bx, 0.03, bz);
+        pad.receiveShadow = true;
+        chunk.highGroup.add(pad);
 
-          // Keep fuel station & garage aprons clear!
-          if (FUEL_STATIONS.some((f) => Math.hypot(wx - f.x, wz - f.z) < 42)) continue;
-          if (GARAGE_SPOTS.some((g) => Math.hypot(wx - g.x, wz - g.z) < 42)) continue;
+        // Curb borders around block
+        const hSpan = blockSpan / 2;
+        const cN = new THREE.Mesh(new THREE.BoxGeometry(blockSpan + 1, 0.34, 0.8), curbMat);
+        cN.position.set(bx, 0.16, bz - hSpan); chunk.highGroup.add(cN);
+        const cS = cN.clone(); cS.position.z = bz + hSpan; chunk.highGroup.add(cS);
+        const cW = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.34, blockSpan + 1), curbMat);
+        cW.position.set(bx - hSpan, 0.16, bz); chunk.highGroup.add(cW);
+        const cE = cW.clone(); cE.position.x = bx + hSpan; chunk.highGroup.add(cE);
 
-          const isCommercial = wz < -120 || Math.abs(wx) > 250;
-          const isGlass = isCommercial && Math.random() < 0.45;
-          const bW = 30 + Math.random() * 14;
-          const bD = 30 + Math.random() * 14;
-          const bH = isGlass ? 32 + Math.random() * 44 : 16 + Math.random() * 28;
-          const col = isGlass
-            ? glassColors[Math.floor(Math.random() * glassColors.length)]
-            : buildingColors[Math.floor(Math.random() * buildingColors.length)];
+        // Buildings inside block (respecting fuel/garage/stand aprons!)
+        const cellStep = 66;
+        for (let lx = -99; lx <= 99; lx += cellStep) {
+          for (let lz = -99; lz <= 99; lz += cellStep) {
+            const wx = bx + lx;
+            const wz = bz + lz;
 
-          const tex = createBuildingFacadeTexture(col, isGlass);
-          const bMat = new THREE.MeshStandardMaterial({
-            map: tex,
-            roughness: isGlass ? 0.22 : 0.78,
-            metalness: isGlass ? 0.45 : 0.05,
-          });
-          const bld = new THREE.Mesh(new THREE.BoxGeometry(bW, bH, bD), bMat);
-          bld.position.set(wx, bH / 2, wz);
-          bld.castShadow = false;
-          bld.receiveShadow = true;
-          chunk.group.add(bld);
+            if (FUEL_STATIONS.some((f) => Math.hypot(wx - f.x, wz - f.z) < 42)) continue;
+            if (GARAGE_SPOTS.some((g) => Math.hypot(wx - g.x, wz - g.z) < 42)) continue;
+            if (AUTO_STANDS.some((s) => Math.hypot(wx - s.x, wz - s.z) < 36)) continue;
 
-          // Add collision box for building
-          this.colliders.push({
-            minX: wx - bW / 2 - 0.8,
-            maxX: wx + bW / 2 + 0.8,
-            minZ: wz - bD / 2 - 0.8,
-            maxZ: wz + bD / 2 + 0.8,
+            // BKC / Lower Parel / Powai have glass corporate towers; older south/central have plaster blocks
+            const isGlassDistrict =
+              (Math.abs(wx + 320) < 160 && Math.abs(wz) < 160) || // BKC
+              (Math.abs(wx + 320) < 160 && Math.abs(wz - 320) < 160) || // Lower Parel
+              (wx > 180 && wz < -480); // Powai
+            const isGlass = isGlassDistrict && Math.random() < 0.55;
+            const bW = 30 + Math.random() * 14;
+            const bD = 30 + Math.random() * 14;
+            const bH = isGlass ? 32 + Math.random() * 42 : 14 + Math.random() * 26;
+            const texPool = isGlass ? this.facadePool.glass : this.facadePool.res;
+            const tex = texPool[Math.floor(Math.random() * texPool.length)];
+            const bMat = new THREE.MeshStandardMaterial({
+              map: tex,
+              roughness: isGlass ? 0.25 : 0.78,
+              metalness: isGlass ? 0.42 : 0.05,
+            });
+            const bld = new THREE.Mesh(sharedBoxGeo, bMat);
+            bld.scale.set(bW, bH, bD);
+            bld.position.set(wx, bH / 2, wz);
+            bld.receiveShadow = true;
+            chunk.highGroup.add(bld);
+
+            this.colliders.push({
+              minX: wx - bW / 2 - 0.8,
+              maxX: wx + bW / 2 + 0.8,
+              minZ: wz - bD / 2 - 0.8,
+              maxZ: wz + bD / 2 + 0.8,
+            });
+          }
+        }
+
+        // Palms, streetlamps, bus stops & market stalls along block edges
+        for (let i = -110; i <= 110; i += 73) {
+          const edge = [
+            [bx + i, bz - hSpan + 3.5, 0],
+            [bx + i, bz + hSpan - 3.5, Math.PI],
+            [bx - hSpan + 3.5, bz + i, Math.PI * 0.5],
+            [bx + hSpan - 3.5, bz + i, -Math.PI * 0.5],
+          ];
+          edge.forEach(([px, pz, rot], ei) => {
+            if (Math.random() < 0.4) {
+              const p = createPalmTree(0.9 + Math.random() * 0.3);
+              p.position.set(px, 0, pz);
+              chunk.highGroup.add(p);
+            } else if (ei % 2 === 0) {
+              const lamp = createStreetLamp();
+              lamp.group.position.set(px, 0, pz);
+              lamp.group.rotation.y = rot;
+              chunk.highGroup.add(lamp.group);
+              this.streetLamps.push(lamp);
+            }
           });
         }
-      }
 
-      // Palms & streetlamps around block perimeter
-      for (let i = -168; i <= 168; i += 56) {
-        [
-          [bx + i, bz - 190, 0],
-          [bx + i, bz + 190, Math.PI],
-          [bx - 190, bz + i, Math.PI * 0.5],
-          [bx + 190, bz + i, -Math.PI * 0.5],
-        ].forEach(([lx, lz, rot]) => {
-          if (Math.random() < 0.5) {
-            const p = createPalmTree(0.9 + Math.random() * 0.35);
-            p.position.set(lx, 0, lz);
-            chunk.group.add(p);
-          } else {
-            const lamp = createStreetLamp();
-            lamp.group.position.set(lx, 0, lz);
-            lamp.group.rotation.y = rot;
-            chunk.group.add(lamp.group);
-            this.streetLamps.push(lamp);
-          }
-        });
+        // Bus stop shelter & market stall per block for authentic Mumbai street feel
+        const bs = createBusStopMesh();
+        bs.position.set(bx - hSpan + 2.5, 0, bz);
+        chunk.highGroup.add(bs);
+
+        const stall = createMarketStallBlock();
+        stall.position.set(bx, 0, bz + hSpan - 2.6);
+        stall.rotation.y = Math.PI * 0.5;
+        chunk.highGroup.add(stall);
       }
-    });
+    }
 
     // === ICONIC MUMBAI LANDMARKS ===
-    const lmChunkW = this.addChunk(-420, 210);
-    // Bandra-Worli Sea Link Cable-Stayed Pylons
-    [130, 290].forEach((sz) => {
+    const seaLinkChunk = this.addChunk(-640, 160);
+    [80, 240].forEach((sz) => {
       const pylon = createSeaLinkPylon();
-      pylon.position.set(-420, 0, sz);
-      lmChunkW.group.add(pylon);
+      pylon.position.set(-640, 0, sz);
+      seaLinkChunk.highGroup.add(pylon);
     });
-    // Marine Drive seawall & Queen's Necklace promenade lamps
+    // Coastal Marine Drive / Worli / Juhu seawall barrier
     const seawallMat = new THREE.MeshStandardMaterial({ color: 0xdfd7c5, roughness: 0.82 });
-    for (let z = -390; z <= 430; z += 42) {
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.15, 42), seawallMat);
-      wall.position.set(-433.6, 0.58, z);
-      lmChunkW.group.add(wall);
+    for (let z = -640; z <= 640; z += 64) {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.15, 64), seawallMat);
+      wall.position.set(-653.6, 0.58, z);
+      seaLinkChunk.highGroup.add(wall);
     }
-    this.colliders.push({ minX: -435.5, maxX: -432.5, minZ: -440, maxZ: 440 });
+    this.colliders.push({ minX: -655.5, maxX: -652.5, minZ: -680, maxZ: 680 });
 
-    // Ghatkopar Elevated Metro Viaduct along Northern corridor (Z = -420)
-    const metroChunk = this.addChunk(210, -420);
-    for (let mx = -340; mx <= 360; mx += 80) {
+    // Elevated Metro Viaduct along Northern corridor (Andheri -> Powai -> Ghatkopar)
+    const metroChunk = this.addChunk(0, -640);
+    for (let mx = -560; mx <= 560; mx += 80) {
       const seg = createMetroViaductSegment(80);
       seg.rotation.y = Math.PI * 0.5;
-      seg.position.set(mx, 0, -456);
-      metroChunk.group.add(seg);
+      seg.position.set(mx, 0, -676);
+      metroChunk.highGroup.add(seg);
     }
 
-    // CSMT / CST Heritage Gothic Station at (0, 420)
-    const cstChunk = this.addChunk(0, 420);
+    // CSMT / CST Heritage Gothic Station at (0, 640)
+    const cstChunk = this.addChunk(0, 640);
     const cst = createCstStation();
-    cst.position.set(0, 0, 458);
+    cst.position.set(0, 0, 678);
     cst.rotation.y = Math.PI;
-    cstChunk.group.add(cst);
+    cstChunk.highGroup.add(cst);
 
-    // Gateway of India Monumental Arch at (420, 420)
-    const gwChunk = this.addChunk(420, 420);
+    // Gateway of India Monumental Arch at (640, 640)
+    const gwChunk = this.addChunk(640, 640);
     const gw = createGatewayOfIndia();
-    gw.position.set(458, 0, 420);
+    gw.position.set(678, 0, 640);
     gw.rotation.y = -Math.PI * 0.5;
-    gwChunk.group.add(gw);
+    gwChunk.highGroup.add(gw);
 
-    // Fuel Stations
+    // Fuel / CNG Stations
     FUEL_STATIONS.forEach((fs) => {
       const m = createFuelStationMesh(fs.name.split(' ')[0] + ' CNG');
       m.position.set(fs.x, 0, fs.z);
@@ -310,6 +332,13 @@ export class MumbaiWorld {
     GARAGE_SPOTS.forEach((gs) => {
       const m = createGarageBayMesh();
       m.position.set(gs.x, 0, gs.z);
+      this.scene.add(m);
+    });
+
+    // Dedicated Auto-Rickshaw Stands
+    AUTO_STANDS.forEach((st) => {
+      const m = createAutoStandMesh();
+      m.position.set(st.x, 0, st.z);
       this.scene.add(m);
     });
   }
@@ -326,7 +355,7 @@ export class MumbaiWorld {
       ctx.textAlign = 'center';
       ctx.fillText(loc.marathi, w / 2, 30);
       ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 22px sans-serif';
+      ctx.font = 'bold 20px sans-serif';
       ctx.fillText(loc.name.toUpperCase(), w / 2, 60);
     });
     const g = new THREE.Group();
@@ -334,14 +363,12 @@ export class MumbaiWorld {
       new THREE.CylinderGeometry(0.16, 0.2, 6.2, 6),
       new THREE.MeshStandardMaterial({ color: 0x334155 })
     );
-    pole.position.y = 3.1;
-    g.add(pole);
+    pole.position.y = 3.1; g.add(pole);
     const board = new THREE.Mesh(
       new THREE.BoxGeometry(6.4, 2.0, 0.2),
       new THREE.MeshBasicMaterial({ map: tex })
     );
-    board.position.y = 6.2;
-    g.add(board);
+    board.position.y = 6.2; g.add(board);
     g.position.set(x + HALF_ROAD + 2.4, 0, z - HALF_ROAD - 2.4);
     this.scene.add(g);
   }
@@ -378,35 +405,35 @@ export class MumbaiWorld {
     makePost(ix - HALF_ROAD - 1.5, iz - HALF_ROAD - 1.5, nsMats);
     makePost(ix + HALF_ROAD + 1.5, iz + HALF_ROAD + 1.5, ewMats);
 
-    this.signals.push({ x: ix, z: iz, nsMats, ewMats, nsGreen: false });
+    this.signals.push({ x: ix, z: iz, nsMats, ewMats, nsState: 'green', ewState: 'red' });
   }
 
-  // Returns 'green' | 'yellow' | 'red' for axis ('ns' or 'ew')
   updateSignals(timeSec) {
     const cycle = timeSec % 24;
     let nsState = 'green';
     let ewState = 'red';
-    if (cycle < 10) {
-      nsState = 'green'; ewState = 'red';
-    } else if (cycle < 12) {
-      nsState = 'yellow'; ewState = 'red';
-    } else if (cycle < 22) {
-      nsState = 'red'; ewState = 'green';
-    } else {
-      nsState = 'red'; ewState = 'yellow';
-    }
+    if (cycle < 10) { nsState = 'green'; ewState = 'red'; }
+    else if (cycle < 12) { nsState = 'yellow'; ewState = 'red'; }
+    else if (cycle < 22) { nsState = 'red'; ewState = 'green'; }
+    else { nsState = 'red'; ewState = 'yellow'; }
 
-    this.signals.forEach((sig) => {
+    for (let i = 0; i < this.signals.length; i++) {
+      const sig = this.signals[i];
       sig.nsState = nsState;
       sig.ewState = ewState;
       sig.nsMats.r.color.setHex(nsState === 'red' ? 0xef4444 : 0x3b1212);
       sig.nsMats.y.color.setHex(nsState === 'yellow' ? 0xfacc15 : 0x3a320d);
       sig.nsMats.g.color.setHex(nsState === 'green' ? 0x22c55e : 0x0f361c);
-
       sig.ewMats.r.color.setHex(ewState === 'red' ? 0xef4444 : 0x3b1212);
       sig.ewMats.y.color.setHex(ewState === 'yellow' ? 0xfacc15 : 0x3a320d);
       sig.ewMats.g.color.setHex(ewState === 'green' ? 0x22c55e : 0x0f361c);
-    });
+    }
+  }
+
+  getNearestIntersection(x, z) {
+    const nx = GRID_COORDS.reduce((best, c) => (Math.abs(c - x) < Math.abs(best - x) ? c : best), GRID_COORDS[0]);
+    const nz = GRID_COORDS.reduce((best, c) => (Math.abs(c - z) < Math.abs(best - z) ? c : best), GRID_COORDS[0]);
+    return { x: nx, z: nz };
   }
 
   getSignalAt(x, z, axis) {
@@ -436,40 +463,74 @@ export class MumbaiWorld {
 
   setNightFactor(nightFactor) {
     const glow = Math.max(0, Math.min(1, nightFactor));
-    this.streetLamps.forEach((lamp) => {
-      lamp.glow.material.opacity = glow * 0.78;
-    });
+    for (let i = 0; i < this.streetLamps.length; i++) {
+      this.streetLamps[i].glow.material.opacity = glow * 0.78;
+    }
   }
 
-  updateStreaming(playerX, playerZ, viewDist) {
-    const maxDist = viewDist + 230;
+  // Two-tier Chunk LOD Streaming:
+  // Nearby -> highGroup visible; Mid-distance -> simplified lowGroup proxy; Far -> completely hidden
+  updateStreaming(playerX, playerZ, highDist, midDist) {
     for (let i = 0; i < this.chunks.length; i++) {
       const c = this.chunks[i];
       const d = Math.hypot(c.x - playerX, c.z - playerZ);
-      c.group.visible = d <= maxDist;
+      const hasLow = c.lowGroup.children.length > 0;
+      if (d <= highDist + 160) {
+        c.highGroup.visible = true;
+        c.lowGroup.visible = false;
+      } else if (hasLow && d <= midDist + 220) {
+        c.highGroup.visible = false;
+        c.lowGroup.visible = true;
+      } else {
+        c.highGroup.visible = false;
+        c.lowGroup.visible = false;
+      }
     }
   }
 
-  // Simple Manhattan grid GPS pathfinder from player (sx,sz) to target (tx,tz)
+  // True Road-Graph BFS / Dijkstra pathfinding across the 5x5 Mumbai intersection network
+  // Guarantees routes ALWAYS stay on connected roads and never cut through buildings!
   computeRoute(sx, sz, tx, tz) {
-    const nearestRoad = (v) =>
-      GRID_COORDS.reduce((best, c) => (Math.abs(c - v) < Math.abs(best - v) ? c : best), GRID_COORDS[0]);
+    const startNode = this.getNearestIntersection(sx, sz);
+    const endNode = this.getNearestIntersection(tx, tz);
+    const key = (x, z) => `${x},${z}`;
 
-    const sRx = nearestRoad(sx);
-    const sRz = nearestRoad(sz);
-    const tRx = nearestRoad(tx);
-    const tRz = nearestRoad(tz);
+    const startKey = key(startNode.x, startNode.z);
+    const endKey = key(endNode.x, endNode.z);
+
+    // BFS on uniform 5x5 grid
+    const queue = [[startNode.x, startNode.z]];
+    const parent = new Map();
+    parent.set(startKey, null);
+
+    while (queue.length > 0) {
+      const [cx, cz] = queue.shift();
+      if (cx === endNode.x && cz === endNode.z) break;
+      const ix = GRID_COORDS.indexOf(cx);
+      const iz = GRID_COORDS.indexOf(cz);
+      const neighbors = [];
+      if (ix > 0) neighbors.push([GRID_COORDS[ix - 1], cz]);
+      if (ix < GRID_COORDS.length - 1) neighbors.push([GRID_COORDS[ix + 1], cz]);
+      if (iz > 0) neighbors.push([cx, GRID_COORDS[iz - 1]]);
+      if (iz < GRID_COORDS.length - 1) neighbors.push([cx, GRID_COORDS[iz + 1]]);
+      for (const [nx, nz] of neighbors) {
+        const nk = key(nx, nz);
+        if (!parent.has(nk)) {
+          parent.set(nk, [cx, cz]);
+          queue.push([nx, nz]);
+        }
+      }
+    }
+
+    const pathNodes = [];
+    let cur = [endNode.x, endNode.z];
+    while (cur) {
+      pathNodes.unshift({ x: cur[0], z: cur[1] });
+      cur = parent.get(key(cur[0], cur[1])) || null;
+    }
 
     const pts = [{ x: sx, z: sz }];
-    if (Math.abs(sx - sRx) < Math.abs(sz - sRz)) {
-      pts.push({ x: sRx, z: sz });
-      pts.push({ x: sRx, z: tRz });
-      pts.push({ x: tRx, z: tRz });
-    } else {
-      pts.push({ x: sx, z: sRz });
-      pts.push({ x: tRx, z: sRz });
-      pts.push({ x: tRx, z: tRz });
-    }
+    pathNodes.forEach((n) => pts.push(n));
     pts.push({ x: tx, z: tz });
     return pts;
   }
@@ -477,12 +538,10 @@ export class MumbaiWorld {
   getNearestLocation(x, z) {
     let best = LOCATIONS[0];
     let bestD = Infinity;
-    for (const loc of LOCATIONS) {
+    for (let i = 0; i < LOCATIONS.length; i++) {
+      const loc = LOCATIONS[i];
       const d = Math.hypot(x - loc.x, z - loc.z);
-      if (d < bestD) {
-        bestD = d;
-        best = loc;
-      }
+      if (d < bestD) { bestD = d; best = loc; }
     }
     return best;
   }

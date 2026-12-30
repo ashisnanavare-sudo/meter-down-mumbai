@@ -1,11 +1,13 @@
-// Mumbai Auto Driver 3D — Core Open-World Game Engine
+// Meter Down Mumbai — Upgraded Open-World Auto Driver Simulation Engine
 import * as THREE from '../vendor/three.module.js';
 import {
   GRID_COORDS,
   LANE_OFFSET,
   WORLD_BOUND,
+  FARE_RULES,
   LOCATIONS,
   PICKUP_SPOTS,
+  AUTO_STANDS,
   FUEL_STATIONS,
   GARAGE_SPOTS,
   UPGRADE_CATALOG,
@@ -14,7 +16,8 @@ import {
   PASSENGER_SHIRTS,
   GRAPHICS_PRESETS,
 } from './data.js';
-import { loadSave, persistSave, resetSaveData } from './save.js';
+import { loadSave, persistSave, resetSaveData, hasSavedGame } from './save.js';
+import { t, LANGUAGES } from './i18n.js';
 import { SoundEngine } from './audio.js';
 import {
   createPlayerAuto,
@@ -22,6 +25,7 @@ import {
   createTaxiMesh,
   createCarMesh,
   createTruckMesh,
+  createDeliveryVanMesh,
   createTrafficAutoMesh,
   createTwoWheelerMesh,
   createPedestrianMesh,
@@ -39,43 +43,52 @@ export class MumbaiAutoGame {
     });
 
     this.mode = 'menu'; // menu | roaming | mission | garage | paused
-    this.camMode = 0; // 0 = chase, 1 = wide, 2 = interior
+    this.camMode = 0; // 0 = close chase, 1 = wide chase, 2 = interior cockpit
     this.garageOrbit = 0.6;
     this.elapsed = 0;
     this.saveTimer = 0;
+    this.routeTimer = 0;
+    this.resetArmed = false;
 
-    // Input state
+    // Performance / Dynamic Resolution Scaling state
+    this.fpsAccum = 0;
+    this.fpsFrames = 0;
+    this.currentFps = 60;
+    this.dynamicScale = 1.0;
+
+    // Inputs
     this.keys = {};
     this.touch = { left: false, right: false, gas: false, brake: false, reverse: false, handbrake: false };
-    this.indicator = 0; // -1 left, 0 off, 1 right
+    this.indicator = 0;
     this.indBlink = false;
     this.indTimer = 0;
-    this.headlightsForced = null; // null = auto, true/false = manual
+    this.headlightsForced = null;
     this.wiperPhase = 0;
 
-    // Vehicle Physics State
+    // Vehicle Physics
     this.autoState = {
       x: this.save.vehicleState.x || 0,
       z: this.save.vehicleState.z || 36,
       yaw: this.save.vehicleState.yaw || 0,
-      speed: 0, // + forward (-Z when yaw=0), - reverse
+      speed: 0,
       steerAngle: 0,
       suspY: 0,
       suspVel: 0,
       pitch: 0,
       roll: 0,
       wheelSpin: 0,
-      fuel: Math.max(20, this.save.vehicleState.fuel ?? 100),
-      health: Math.max(20, this.save.vehicleState.health ?? 100),
+      fuel: Math.max(15, this.save.vehicleState.fuel ?? 100),
+      health: Math.max(15, this.save.vehicleState.health ?? 100),
       braking: false,
     };
 
-    // Mission & GPS State
-    this.activeMission = null; // { id, passengerName, shirtColor, from, to, reward, dist, startTime, phase: 'pickup'|'dropoff', difficulty }
+    // Mission & Digital Fare Meter State
+    this.activeMission = null;
     this.availableMissions = [];
-    this.gpsWaypoint = null; // { x, z, label }
+    this.gpsWaypoint = null;
     this.currentRoutePts = [];
-    this.nearbyService = null; // { type: 'fuel'|'garage'|'pickup'|'dropoff', data }
+    this.nearbyService = null;
+    this.meter = { active: false, distMeters: 0, waitSec: 0, fare: 0 };
 
     // Entities
     this.trafficPool = [];
@@ -93,23 +106,56 @@ export class MumbaiAutoGame {
     this.initPedestrians();
     this.generateMissionBoard();
     this.applyGraphics(this.save.settings.graphics);
+    this.applyControlLayout(this.save.settings.controlLayout);
+    this.applyLanguage(this.save.settings.language);
     this.bindUI();
     this.bindInputs();
     this.updateGaragePreviewUI();
     this.renderMissionsUI();
     this.updateHUD();
 
+    // Android hardware Back-button bridge
+    window.__handleAndroidBack = () => this.handleBackButton();
+
     this.clock = new THREE.Clock();
     this.animate = this.animate.bind(this);
     requestAnimationFrame(this.animate);
   }
 
+  tr(key) {
+    return t(this.save.settings.language, key);
+  }
+
+  handleBackButton() {
+    const openSubModals = ['missions-menu', 'city-map-menu', 'settings-menu'];
+    for (const id of openSubModals) {
+      const el = document.getElementById(id);
+      if (el && !el.classList.contains('hidden')) {
+        el.classList.add('hidden');
+        return true;
+      }
+    }
+    if (this.mode === 'garage') {
+      this.setMode(this.activeMission ? 'mission' : 'roaming');
+      return true;
+    }
+    if (this.mode === 'roaming' || this.mode === 'mission') {
+      this.setMode('paused');
+      return true;
+    }
+    if (this.mode === 'paused') {
+      this.setMode(this.activeMission ? 'mission' : 'roaming');
+      return true;
+    }
+    return false; // Let Android exit from main menu
+  }
+
   initRenderer() {
     this.canvas = document.getElementById('game-canvas');
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(0xd8e6f0, 0.0024);
+    this.scene.fog = new THREE.FogExp2(0xd8e6f0, 0.0022);
 
-    this.camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.25, 760);
+    this.camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.25, 860);
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
@@ -125,7 +171,7 @@ export class MumbaiAutoGame {
   }
 
   initLightsAndSky() {
-    this.hemi = new THREE.HemisphereLight(0xeef6ff, 0x57534e, 0.9);
+    this.hemi = new THREE.HemisphereLight(0xeef6ff, 0x57534e, 0.92);
     this.scene.add(this.hemi);
 
     this.sun = new THREE.DirectionalLight(0xfff1cc, 1.45);
@@ -145,7 +191,6 @@ export class MumbaiAutoGame {
     this.rim.position.set(60, 45, -80);
     this.scene.add(this.rim);
 
-    // Dynamic sky gradient canvas updated smoothly for Day/Night/Weather
     this.skyCanvas = document.createElement('canvas');
     this.skyCanvas.width = 4;
     this.skyCanvas.height = 128;
@@ -189,23 +234,26 @@ export class MumbaiAutoGame {
   getActiveCustomColors() {
     const body = CUSTOMIZATION.bodyColors.find((b) => b.id === this.save.selectedAuto.body) || CUSTOMIZATION.bodyColors[0];
     const canopy = CUSTOMIZATION.canopyColors.find((c) => c.id === this.save.selectedAuto.canopy) || CUSTOMIZATION.canopyColors[0];
+    const seat = CUSTOMIZATION.seatDesigns.find((s) => s.id === this.save.selectedAuto.seat) || CUSTOMIZATION.seatDesigns[0];
+    const wheel = CUSTOMIZATION.wheels.find((w) => w.id === this.save.selectedAuto.wheel) || CUSTOMIZATION.wheels[0];
     const hl = CUSTOMIZATION.headlights.find((h) => h.id === this.save.selectedAuto.headlight) || CUSTOMIZATION.headlights[0];
     return {
       lower: body.lower,
       upper: body.upper,
       canopy: canopy.color,
       piping: canopy.piping,
+      seat: seat.color,
+      rimColor: wheel.rimColor,
+      rimMetalness: wheel.metalness,
       headlight: hl.color,
     };
   }
 
   initMissionMarkers() {
-    // Waiting waving passenger figure
     this.waitingPaxMesh = createPedestrianMesh(0xe11d48);
     this.waitingPaxMesh.visible = false;
     this.scene.add(this.waitingPaxMesh);
 
-    // Pulsing golden/green vertical mission beacon ring
     const beaconGroup = new THREE.Group();
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(2.6, 3.3, 28),
@@ -228,7 +276,7 @@ export class MumbaiAutoGame {
   }
 
   initRain() {
-    this.rainCount = 1050;
+    this.rainCount = 620;
     this.rainPositions = new Float32Array(this.rainCount * 3);
     for (let i = 0; i < this.rainCount; i++) {
       this.rainPositions[i * 3] = (Math.random() - 0.5) * 90;
@@ -246,15 +294,16 @@ export class MumbaiAutoGame {
   }
 
   initTraffic() {
-    const types = ['bus', 'taxi', 'car', 'car', 'truck', 'auto', 'bike', 'scooter'];
-    const routes = ['103', '28', '84', 'A-11', '332', '210'];
+    const types = ['bus', 'taxi', 'car', 'van', 'car', 'auto', 'bike', 'scooter', 'truck'];
+    const routes = ['103', '28', '84', 'A-11', '332', '210', '496'];
     const carColors = [0xe2e8f0, 0x3b82f6, 0xef4444, 0x10b981, 0x64748b, 0x1e293b];
 
-    for (let i = 0; i < 38; i++) {
+    for (let i = 0; i < 36; i++) {
       const t = types[i % types.length];
       let mesh;
       if (t === 'bus') mesh = createBestBusMesh(routes[i % routes.length]);
       else if (t === 'taxi') mesh = createTaxiMesh();
+      else if (t === 'van') mesh = createDeliveryVanMesh();
       else if (t === 'truck') mesh = createTruckMesh();
       else if (t === 'auto') mesh = createTrafficAutoMesh();
       else if (t === 'bike') mesh = createTwoWheelerMesh(false);
@@ -264,21 +313,21 @@ export class MumbaiAutoGame {
       const axis = i % 2 === 0 ? 'ns' : 'ew';
       const dir = Math.random() < 0.5 ? 1 : -1;
       const roadCoord = GRID_COORDS[i % GRID_COORDS.length];
-      // Indian left-hand lane offset
       const laneOffset = dir * LANE_OFFSET;
-      const posAlong = (Math.random() - 0.5) * 800;
+      const posAlong = (Math.random() - 0.5) * 1240;
 
+      // Indian left-hand traffic lane placement
       const x = axis === 'ns' ? roadCoord - laneOffset : posAlong;
       const z = axis === 'ew' ? roadCoord + laneOffset : posAlong;
       mesh.position.set(x, 0, z);
       this.scene.add(mesh);
 
-      const baseSpeed = t === 'bus' || t === 'truck' ? 8.5 : t === 'bike' || t === 'scooter' ? 14 : 11.5;
+      const baseSpeed = t === 'bus' || t === 'truck' ? 8.2 : t === 'bike' || t === 'scooter' ? 13.5 : 11.0;
       this.trafficPool.push({
         type: t,
         mesh,
         axis,
-        dir, // +1 or -1 along axis
+        dir,
         roadCoord,
         x,
         z,
@@ -296,47 +345,115 @@ export class MumbaiAutoGame {
       const axis = i % 2 === 0 ? 'ns' : 'ew';
       const roadCoord = GRID_COORDS[i % GRID_COORDS.length];
       const side = i % 4 < 2 ? 1 : -1;
-      const pos = (Math.random() - 0.5) * 760;
-      const x = axis === 'ns' ? roadCoord + side * 14.2 : pos;
-      const z = axis === 'ew' ? roadCoord + side * 14.2 : pos;
+      const pos = (Math.random() - 0.5) * 1160;
+      const x = axis === 'ns' ? roadCoord + side * 14.5 : pos;
+      const z = axis === 'ew' ? roadCoord + side * 14.5 : pos;
       mesh.position.set(x, 0, z);
       this.scene.add(mesh);
-      this.pedestrians.push({ mesh, axis, roadCoord, side, pos, dir: i % 2 === 0 ? 1 : -1, speed: 1.5 + Math.random() * 0.9 });
+      this.pedestrians.push({
+        mesh,
+        axis,
+        roadCoord,
+        side,
+        pos,
+        dir: i % 2 === 0 ? 1 : -1,
+        speed: 1.5 + Math.random() * 0.9,
+        phase: Math.random() * Math.PI * 2,
+      });
     }
   }
 
+  // Strictly LOW and MEDIUM presets + traffic density cap
   applyGraphics(level) {
-    const preset = GRAPHICS_PRESETS[level] || GRAPHICS_PRESETS.MEDIUM;
-    this.save.settings.graphics = preset.id;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pixelRatio));
+    const safeLevel = level === 'LOW' ? 'LOW' : 'MEDIUM';
+    const preset = GRAPHICS_PRESETS[safeLevel];
+    this.save.settings.graphics = safeLevel;
+    this.dynamicScale = 1.0;
+
+    const baseRatio = Math.min(window.devicePixelRatio || 1, preset.pixelRatio);
+    this.renderer.setPixelRatio(baseRatio);
     this.renderer.shadowMap.enabled = preset.shadows;
     this.sun.castShadow = preset.shadows;
-    if (preset.shadows && this.sun.shadow.mapSize.x !== preset.shadowSize) {
+    if (preset.shadows) {
       this.sun.shadow.mapSize.set(preset.shadowSize, preset.shadowSize);
     }
-    this.camera.far = preset.viewDistance + 180;
+    this.camera.far = preset.midLodDistance + 220;
     this.camera.updateProjectionMatrix();
 
-    // Trim visible traffic & pedestrian counts for entry-level Android
-    this.trafficPool.forEach((v, idx) => { v.mesh.visible = idx < preset.trafficCount; });
+    this.applyTrafficDensity();
     this.pedestrians.forEach((p, idx) => { p.mesh.visible = idx < preset.pedCount; });
-    this.rainGeo.setDrawRange(0, preset.rainCount);
+    this.rainGeo.setDrawRange(0, Math.min(this.rainCount, preset.rainCount));
     this.updateEnvFromSky();
     persistSave(this.save);
   }
 
-  // === PASSENGER MISSION SYSTEM ===
+  applyTrafficDensity() {
+    const preset = GRAPHICS_PRESETS[this.save.settings.graphics] || GRAPHICS_PRESETS.MEDIUM;
+    const cap = this.save.settings.trafficDensity === 'low'
+      ? Math.max(10, Math.round(preset.trafficCount * 0.55))
+      : preset.trafficCount;
+    this.trafficPool.forEach((v, idx) => { v.mesh.visible = idx < cap; });
+  }
+
+  applyControlLayout(layout) {
+    const tc = document.getElementById('touch-controls');
+    if (!tc) return;
+    tc.classList.remove('layout-compact', 'layout-standard', 'layout-wide');
+    tc.classList.add(`layout-${layout || 'standard'}`);
+  }
+
+  applyLanguage(lang) {
+    this.save.settings.language = ['en', 'mr', 'hi'].includes(lang) ? lang : 'en';
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      el.textContent = this.tr(el.dataset.i18n);
+    });
+    const playBtn = document.getElementById('btn-play');
+    if (playBtn) playBtn.textContent = hasSavedGame() ? this.tr('play') : this.tr('play');
+    document.querySelectorAll('[data-lang]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.lang === this.save.settings.language);
+    });
+    this.renderMissionsUI();
+    this.updateGaragePreviewUI();
+  }
+
+  // === PASSENGER MISSION SYSTEM (8 Ride Types + Configurable FARE_RULES) ===
+  calcEstimatedFare(dist, kind, isNight, isRain) {
+    const extraDist = Math.max(0, dist - FARE_RULES.baseDistMeters);
+    let fare = FARE_RULES.baseFare + extraDist * FARE_RULES.ratePerMeter;
+    fare *= FARE_RULES.missionTypeMult[kind] || 1.0;
+    if (isNight) fare *= FARE_RULES.nightSurchargeMult;
+    if (isRain) fare *= FARE_RULES.rainBonusMult;
+    return Math.round(fare);
+  }
+
   generateMissionBoard() {
     this.availableMissions = [];
-    for (let i = 0; i < 6; i++) {
+    const tod = this.save.settings.timeOfDay;
+    const isNight = tod >= 23 || tod < 5;
+    const isRain = this.save.settings.weather === 'monsoon';
+
+    for (let i = 0; i < 8; i++) {
       const from = PICKUP_SPOTS[Math.floor(Math.random() * PICKUP_SPOTS.length)];
       let to = PICKUP_SPOTS[Math.floor(Math.random() * PICKUP_SPOTS.length)];
       while (to.locationId === from.locationId) {
         to = PICKUP_SPOTS[Math.floor(Math.random() * PICKUP_SPOTS.length)];
       }
-      const dist = Math.round(Math.hypot(to.x - from.x, to.z - from.z));
-      const difficulty = dist < 420 ? 'EASY' : dist < 760 ? 'MEDIUM' : 'HARD';
-      const reward = Math.round(45 + dist * 0.34);
+      // Compute true road-network distance!
+      const route = this.world.computeRoute(from.x, from.z, to.x, to.z);
+      let dist = 0;
+      for (let k = 1; k < route.length; k++) {
+        dist += Math.hypot(route[k].x - route[k - 1].x, route[k].z - route[k - 1].z);
+      }
+      dist = Math.round(dist);
+
+      let rideType = to.kind || from.kind || 'short';
+      if (isRain && i === 0) rideType = 'rain';
+      else if (isNight && i === 1) rideType = 'night';
+      else if (dist > 950) rideType = 'long';
+      else if (dist < 480) rideType = 'short';
+
+      const difficulty = dist < 520 ? 'EASY' : dist < 960 ? 'MEDIUM' : 'HARD';
+      const reward = this.calcEstimatedFare(dist, rideType, isNight || rideType === 'night', isRain || rideType === 'rain');
       this.availableMissions.push({
         id: `m_${Date.now()}_${i}`,
         passengerName: PASSENGER_NAMES[Math.floor(Math.random() * PASSENGER_NAMES.length)],
@@ -344,6 +461,7 @@ export class MumbaiAutoGame {
         from,
         to,
         dist,
+        rideType,
         difficulty,
         reward,
       });
@@ -352,9 +470,10 @@ export class MumbaiAutoGame {
 
   startMission(mission) {
     this.activeMission = { ...mission, phase: 'pickup', startTime: this.elapsed };
+    this.meter = { active: false, distMeters: 0, waitSec: 0, fare: 0 };
     this.gpsWaypoint = { x: mission.from.x, z: mission.from.z, label: mission.from.label };
     this.currentRoutePts = this.world.computeRoute(this.autoState.x, this.autoState.z, mission.from.x, mission.from.z);
-    this.waitingPaxMesh.children[1].material.color.setHex(mission.shirtColor);
+    this.waitingPaxMesh.children[2].material.color.setHex(mission.shirtColor);
     this.waitingPaxMesh.position.set(mission.from.x, 0, mission.from.z);
     this.waitingPaxMesh.visible = true;
     this.destBeacon.group.position.set(mission.from.x, 0, mission.from.z);
@@ -364,7 +483,7 @@ export class MumbaiAutoGame {
     this.playerAuto.passengerGroup.visible = false;
     this.playerAuto.flagPivot.rotation.x = 0;
     this.setMode('mission');
-    this.showToast(`Pick up ${mission.passengerName} at ${mission.from.label}`);
+    this.showToast(`${this.tr('pickUp')}: ${mission.passengerName} @ ${mission.from.label}`);
   }
 
   completePickup() {
@@ -372,6 +491,7 @@ export class MumbaiAutoGame {
     if (!m) return;
     m.phase = 'dropoff';
     m.pickupTime = this.elapsed;
+    this.meter = { active: true, distMeters: 0, waitSec: 0, fare: FARE_RULES.baseFare };
     this.waitingPaxMesh.visible = false;
     this.playerAuto.paxShirtMat.color.setHex(m.shirtColor);
     this.playerAuto.passengerGroup.visible = true;
@@ -384,27 +504,30 @@ export class MumbaiAutoGame {
     this.destBeacon.beam.material.color.setHex(0x22c55e);
     this.destBeacon.group.visible = true;
     this.sound.playPickup();
-    this.showToast(`Meter Down! Drop at ${m.to.label}`);
+    this.showToast(`Meter Down (₹${FARE_RULES.baseFare}) → ${m.to.label}`);
   }
 
   completeDropoff() {
     const m = this.activeMission;
     if (!m) return;
     const tripSec = Math.round(this.elapsed - (m.pickupTime || m.startTime));
-    this.save.money += m.reward;
-    this.save.totalEarnings += m.reward;
+    const finalFare = Math.max(m.reward, Math.round(this.meter.fare));
+    this.save.money += finalFare;
+    this.save.totalEarnings += finalFare;
+    this.save.todayEarnings += finalFare;
     this.save.totalTrips += 1;
-    this.save.xp += Math.round(m.reward * 0.5);
+    this.save.xp += Math.round(finalFare * 0.5);
     this.save.missionHistory.unshift({
       passenger: m.passengerName,
       from: m.from.label,
       to: m.to.label,
-      reward: m.reward,
-      dist: m.dist,
+      rideType: m.rideType,
+      reward: finalFare,
+      dist: Math.round(this.meter.distMeters || m.dist),
       timeSec: tripSec,
       date: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     });
-    this.save.missionHistory = this.save.missionHistory.slice(0, 30);
+    this.save.missionHistory = this.save.missionHistory.slice(0, 50);
     persistSave(this.save);
 
     this.playerAuto.passengerGroup.visible = false;
@@ -413,9 +536,10 @@ export class MumbaiAutoGame {
     this.gpsWaypoint = null;
     this.currentRoutePts = [];
     this.activeMission = null;
+    this.meter = { active: false, distMeters: 0, waitSec: 0, fare: 0 };
 
     this.sound.playDropoff();
-    this.showToast(`Trip Complete! Earned ₹${m.reward}`);
+    this.showToast(`Fare Collected: ₹${finalFare}!`);
     this.generateMissionBoard();
     this.renderMissionsUI();
     this.mode = 'roaming';
@@ -431,7 +555,6 @@ export class MumbaiAutoGame {
     this.toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
   }
 
-  // === MODE & UI SWITCHING ===
   setMode(newMode) {
     this.mode = newMode;
     document.querySelectorAll('.overlay-panel').forEach((el) => el.classList.add('hidden'));
@@ -453,7 +576,6 @@ export class MumbaiAutoGame {
       controls.classList.add('hidden');
       this.updateGaragePreviewUI();
     } else {
-      // roaming | mission
       hud.classList.remove('hidden');
       controls.classList.remove('hidden');
       this.sound.init();
@@ -461,7 +583,6 @@ export class MumbaiAutoGame {
     }
   }
 
-  // === GARAGE & UPGRADES ===
   updateGaragePreviewUI() {
     document.getElementById('garage-money').textContent = `₹${this.save.money}`;
     const upgWrap = document.getElementById('upgrades-list');
@@ -488,10 +609,11 @@ export class MumbaiAutoGame {
         const lv = this.save.upgrades[id] || 1;
         const cost = u.baseCost + (lv - 1) * u.costStep;
         if (lv >= u.maxLevel || this.save.money < cost) {
-          this.showToast('Not enough ₹');
+          this.showToast(`Need ₹${cost}`);
           return;
         }
         this.save.money -= cost;
+        this.save.garageSpent += cost;
         this.save.upgrades[id] = lv + 1;
         persistSave(this.save);
         this.sound.playServiceChime();
@@ -507,7 +629,7 @@ export class MumbaiAutoGame {
           ${arr.map((item) => {
             const owned = this.save[ownedKey].includes(item.id);
             const active = this.save.selectedAuto[selectedKey] === item.id;
-            return `<button class="cust-btn ${active ? 'active' : ''}" data-ctype="${selectedKey}" data-cid="${item.id}" data-owned="${owned ? 1 : 0}" data-cost="${item.cost}">
+            return `<button class="cust-btn ${active ? 'active' : ''}" data-ctype="${selectedKey}" data-cid="${item.id}" data-cost="${item.cost}">
               ${item.name} ${owned ? (active ? '✓' : '') : `· ₹${item.cost}`}
             </button>`;
           }).join('')}
@@ -515,27 +637,34 @@ export class MumbaiAutoGame {
       </div>`;
 
     custWrap.innerHTML =
-      makeSwatches(CUSTOMIZATION.bodyColors, 'ownedBodies', 'body', 'Paint Theme') +
-      makeSwatches(CUSTOMIZATION.canopyColors, 'ownedCanopies', 'canopy', 'Canopy Hood') +
-      makeSwatches(CUSTOMIZATION.headlights, 'ownedHeadlights', 'headlight', 'Headlight Tint') +
-      makeSwatches(CUSTOMIZATION.horns, 'ownedHorns', 'horn', 'Horn Style');
+      makeSwatches(CUSTOMIZATION.bodyColors, 'ownedBodies', 'body', 'Auto Colour') +
+      makeSwatches(CUSTOMIZATION.canopyColors, 'ownedCanopies', 'canopy', 'Canopy Colour') +
+      makeSwatches(CUSTOMIZATION.seatDesigns, 'ownedSeats', 'seat', 'Seat Design') +
+      makeSwatches(CUSTOMIZATION.wheels, 'ownedWheels', 'wheel', 'Wheel Customisation') +
+      makeSwatches(CUSTOMIZATION.headlights, 'ownedHeadlights', 'headlight', 'Headlight Colour') +
+      makeSwatches(CUSTOMIZATION.horns, 'ownedHorns', 'horn', 'Horn Selection');
 
     custWrap.querySelectorAll('.cust-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const key = btn.dataset.ctype;
         const id = btn.dataset.cid;
         const cost = Number(btn.dataset.cost);
-        const ownedKey =
-          key === 'body' ? 'ownedBodies' :
-          key === 'canopy' ? 'ownedCanopies' :
-          key === 'headlight' ? 'ownedHeadlights' : 'ownedHorns';
-
+        const ownedMap = {
+          body: 'ownedBodies',
+          canopy: 'ownedCanopies',
+          seat: 'ownedSeats',
+          wheel: 'ownedWheels',
+          headlight: 'ownedHeadlights',
+          horn: 'ownedHorns',
+        };
+        const ownedKey = ownedMap[key];
         if (!this.save[ownedKey].includes(id)) {
           if (this.save.money < cost) {
             this.showToast(`Need ₹${cost}`);
             return;
           }
           this.save.money -= cost;
+          this.save.garageSpent += cost;
           this.save[ownedKey].push(id);
         }
         this.save.selectedAuto[key] = id;
@@ -549,14 +678,25 @@ export class MumbaiAutoGame {
   }
 
   renderMissionsUI() {
+    const econ = document.getElementById('economy-summary');
+    if (econ) {
+      econ.innerHTML = `
+        <div class="econ-cell"><span>${this.tr('todayEarnings')}</span><strong>₹${this.save.todayEarnings}</strong></div>
+        <div class="econ-cell"><span>${this.tr('totalEarnings')}</span><strong>₹${this.save.totalEarnings}</strong></div>
+        <div class="econ-cell"><span>${this.tr('fuelSpent')}</span><strong>₹${this.save.fuelSpent}</strong></div>
+        <div class="econ-cell"><span>${this.tr('repairSpent')}</span><strong>₹${this.save.repairSpent}</strong></div>
+        <div class="econ-cell"><span>${this.tr('garageSpent')}</span><strong>₹${this.save.garageSpent}</strong></div>
+      `;
+    }
+
     const avail = document.getElementById('missions-available');
     avail.innerHTML = this.availableMissions.map((m, idx) => `
       <div class="mission-card">
         <div>
-          <div class="m-title">${m.passengerName} · <span class="diff-tag diff-${m.difficulty.toLowerCase()}">${m.difficulty}</span></div>
+          <div class="m-title">${m.passengerName} · <span class="type-tag">${m.rideType.toUpperCase()}</span> · <span class="diff-tag diff-${m.difficulty.toLowerCase()}">${m.difficulty}</span></div>
           <div class="m-sub">${m.from.label} → ${m.to.label} (${m.dist}m)</div>
         </div>
-        <button class="btn-small gold" data-midx="${idx}">ACCEPT · ₹${m.reward}</button>
+        <button class="btn-small gold" data-midx="${idx}">${this.tr('accept')} · ₹${m.reward}</button>
       </div>`).join('');
 
     avail.querySelectorAll('[data-midx]').forEach((b) => {
@@ -572,7 +712,7 @@ export class MumbaiAutoGame {
     } else {
       hist.innerHTML = this.save.missionHistory.map((h) => `
         <div class="history-row">
-          <span>${h.passenger}: ${h.from} → ${h.to}</span>
+          <span>${h.passenger} (${(h.rideType || 'ride').toUpperCase()}): ${h.from} → ${h.to}</span>
           <strong class="earn-txt">+₹${h.reward}</strong>
         </div>`).join('');
     }
@@ -584,33 +724,38 @@ export class MumbaiAutoGame {
     const ctx = canvas.getContext('2d');
     const w = canvas.width;
     const h = canvas.height;
-    const toMap = (x, z) => [((x + 500) / 1000) * w, ((z + 500) / 1000) * h];
+    const padX = 48;
+    const padY = 26;
+    const toMap = (x, z) => [
+      padX + ((x + 700) / 1400) * (w - padX * 2),
+      padY + ((z + 700) / 1400) * (h - padY * 2),
+    ];
 
     ctx.fillStyle = '#0f2933';
     ctx.fillRect(0, 0, w, h);
 
     // Arabian Sea west & south
     ctx.fillStyle = '#0e4f63';
-    ctx.fillRect(0, 0, toMap(-440, 0)[0], h);
-    ctx.fillRect(0, toMap(0, 440)[1], w, h);
+    ctx.fillRect(0, 0, toMap(-660, 0)[0], h);
+    ctx.fillRect(0, toMap(0, 660)[1], w, h);
 
-    // Draw road grid
+    // 5x5 road grid
     ctx.strokeStyle = '#64748b';
-    ctx.lineWidth = 10;
+    ctx.lineWidth = 8;
     GRID_COORDS.forEach((c) => {
-      const [x1, y1] = toMap(c, -450);
-      const [x2, y2] = toMap(c, 450);
+      const [x1, y1] = toMap(c, -660);
+      const [x2, y2] = toMap(c, 660);
       ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
 
-      const [hx1, hy1] = toMap(-450, c);
-      const [hx2, hy2] = toMap(450, c);
+      const [hx1, hy1] = toMap(-660, c);
+      const [hx2, hy2] = toMap(660, c);
       ctx.beginPath(); ctx.moveTo(hx1, hy1); ctx.lineTo(hx2, hy2); ctx.stroke();
     });
 
-    // Active GPS route polyline
+    // GPS route line
     if (this.currentRoutePts.length > 1) {
       ctx.strokeStyle = '#facc15';
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 3.5;
       ctx.beginPath();
       this.currentRoutePts.forEach((pt, idx) => {
         const [mx, my] = toMap(pt.x, pt.z);
@@ -620,42 +765,70 @@ export class MumbaiAutoGame {
       ctx.stroke();
     }
 
-    // Fuel stations
+    // Fuel stations (green dots) & Garages (orange squares) & Auto stands (cyan dots)
     FUEL_STATIONS.forEach((f) => {
       const [fx, fy] = toMap(f.x, f.z);
       ctx.fillStyle = '#22c55e';
-      ctx.beginPath(); ctx.arc(fx, fy, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(fx, fy, 4, 0, Math.PI * 2); ctx.fill();
+    });
+    GARAGE_SPOTS.forEach((g) => {
+      const [gx, gy] = toMap(g.x, g.z);
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(gx - 4, gy - 4, 8, 8);
+    });
+    AUTO_STANDS.forEach((s) => {
+      const [sx, sy] = toMap(s.x, s.z);
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath(); ctx.arc(sx, sy, 3.5, 0, Math.PI * 2); ctx.fill();
     });
 
-    // 9 Mumbai locations
+    // All 20 Mumbai locations
     LOCATIONS.forEach((loc) => {
       const [lx, ly] = toMap(loc.x, loc.z);
       ctx.fillStyle = loc.color;
-      ctx.beginPath(); ctx.arc(lx, ly, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(lx, ly, 5.5, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = '#fff8e7';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 1.5;
       ctx.stroke();
       ctx.fillStyle = '#fff8e7';
-      ctx.font = 'bold 11px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(loc.name, lx, ly - 12);
+      ctx.font = 'bold 9.5px sans-serif';
+      ctx.textAlign = lx < 78 ? 'left' : lx > w - 78 ? 'right' : 'center';
+      const labelY = ly < 24 ? ly + 15 : ly - 8;
+      ctx.fillText(loc.name, lx, labelY);
     });
 
     // Player auto dot
     const [px, py] = toMap(this.autoState.x, this.autoState.z);
     ctx.fillStyle = '#ffcb05';
-    ctx.beginPath(); ctx.arc(px, py, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#08262e';
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 2;
     ctx.stroke();
   }
 
   bindUI() {
     document.getElementById('btn-play').addEventListener('click', () => {
       this.sound.init();
-      if (!this.activeMission) this.startMission(this.availableMissions[0]);
+      if (!this.activeMission) this.setMode('roaming');
       else this.setMode('mission');
     });
+    const newBtn = document.getElementById('btn-newgame');
+    if (newBtn) {
+      newBtn.addEventListener('click', () => {
+        this.sound.init();
+        this.autoState.x = 0; this.autoState.z = 36; this.autoState.yaw = 0;
+        this.autoState.speed = 0;
+        this.activeMission = null;
+        this.meter = { active: false, distMeters: 0, waitSec: 0, fare: 0 };
+        this.gpsWaypoint = null;
+        this.currentRoutePts = [];
+        this.destBeacon.group.visible = false;
+        this.waitingPaxMesh.visible = false;
+        this.playerAuto.passengerGroup.visible = false;
+        this.generateMissionBoard();
+        this.startMission(this.availableMissions[0]);
+      });
+    }
     document.getElementById('btn-freeroam').addEventListener('click', () => {
       this.sound.init();
       this.setMode('roaming');
@@ -672,28 +845,33 @@ export class MumbaiAutoGame {
     document.getElementById('btn-close-garage').addEventListener('click', () => {
       this.setMode(this.activeMission ? 'mission' : 'roaming');
     });
+
     document.getElementById('btn-repair-garage').addEventListener('click', () => {
-      const cost = Math.max(0, Math.round((100 - this.autoState.health) * 1.4));
+      const cost = Math.max(0, Math.round((100 - this.autoState.health) * FARE_RULES.repairCostPerPercent));
       if (cost === 0) { this.showToast('Auto is already in mint condition!'); return; }
       if (this.save.money < cost) { this.showToast(`Need ₹${cost} to repair`); return; }
       this.save.money -= cost;
+      this.save.repairSpent += cost;
       this.autoState.health = 100;
+      persistSave(this.save);
       this.sound.playServiceChime();
       this.updateGaragePreviewUI();
       this.showToast(`Repaired for ₹${cost}!`);
     });
+
     document.getElementById('btn-refuel-garage').addEventListener('click', () => {
-      const cost = Math.max(0, Math.round((100 - this.autoState.fuel) * 1.2));
+      const cost = Math.max(0, Math.round((100 - this.autoState.fuel) * FARE_RULES.fuelCostPerPercent));
       if (cost === 0) { this.showToast('Tank is already full!'); return; }
       if (this.save.money < cost) { this.showToast(`Need ₹${cost} to refuel`); return; }
       this.save.money -= cost;
+      this.save.fuelSpent += cost;
       this.autoState.fuel = 100;
+      persistSave(this.save);
       this.sound.playServiceChime();
       this.updateGaragePreviewUI();
       this.showToast(`Refueled for ₹${cost}!`);
     });
 
-    // City Map
     const openMap = () => {
       this.renderFullMap();
       document.getElementById('city-map-menu').classList.remove('hidden');
@@ -703,7 +881,7 @@ export class MumbaiAutoGame {
     document.getElementById('btn-close-map').addEventListener('click', () => {
       document.getElementById('city-map-menu').classList.add('hidden');
     });
-    // Quick teleport / GPS waypoint buttons inside City Map
+
     const mapBtns = document.getElementById('map-location-btns');
     mapBtns.innerHTML = LOCATIONS.map((l) => `<button class="btn-small" data-loc="${l.id}">${l.name}</button>`).join('');
     mapBtns.querySelectorAll('[data-loc]').forEach((b) => {
@@ -724,6 +902,8 @@ export class MumbaiAutoGame {
     document.getElementById('btn-close-settings').addEventListener('click', () => {
       document.getElementById('settings-menu').classList.add('hidden');
     });
+
+    // Graphics: Strictly LOW and MEDIUM
     document.querySelectorAll('[data-gfx]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.gfx === this.save.settings.graphics);
       btn.addEventListener('click', () => {
@@ -732,44 +912,111 @@ export class MumbaiAutoGame {
         this.showToast(`Graphics: ${btn.dataset.gfx}`);
       });
     });
+
+    document.querySelectorAll('[data-density]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.density === this.save.settings.trafficDensity);
+      btn.addEventListener('click', () => {
+        this.save.settings.trafficDensity = btn.dataset.density;
+        document.querySelectorAll('[data-density]').forEach((b) => b.classList.toggle('active', b === btn));
+        this.applyTrafficDensity();
+        persistSave(this.save);
+      });
+    });
+
     document.querySelectorAll('[data-weather]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.weather === this.save.settings.weather);
       btn.addEventListener('click', () => {
         this.save.settings.weather = btn.dataset.weather;
         document.querySelectorAll('[data-weather]').forEach((b) => b.classList.toggle('active', b === btn));
+        this.generateMissionBoard();
         persistSave(this.save);
       });
     });
-    const wireSlider = (id, key) => {
+
+    document.querySelectorAll('[data-lang]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.applyLanguage(btn.dataset.lang);
+        persistSave(this.save);
+      });
+    });
+
+    document.querySelectorAll('[data-layout]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.layout === this.save.settings.controlLayout);
+      btn.addEventListener('click', () => {
+        this.save.settings.controlLayout = btn.dataset.layout;
+        this.applyControlLayout(btn.dataset.layout);
+        document.querySelectorAll('[data-layout]').forEach((b) => b.classList.toggle('active', b === btn));
+        persistSave(this.save);
+      });
+    });
+
+    const wireSlider = (id, key, onChange) => {
       const el = document.getElementById(id);
+      if (!el) return;
       el.value = String(Math.round(this.save.settings[key] * 100));
       el.addEventListener('input', () => {
         this.save.settings[key] = Number(el.value) / 100;
-        this.sound.setVolumes(this.save.settings);
+        if (onChange) onChange();
         persistSave(this.save);
       });
     };
-    wireSlider('vol-music', 'musicVol');
-    wireSlider('vol-sfx', 'sfxVol');
-    wireSlider('vol-ambient', 'ambientVol');
+    wireSlider('vol-music', 'musicVol', () => this.sound.setVolumes(this.save.settings));
+    wireSlider('vol-sfx', 'sfxVol', () => this.sound.setVolumes(this.save.settings));
+    wireSlider('vol-ambient', 'ambientVol', () => this.sound.setVolumes(this.save.settings));
+    wireSlider('steer-sens', 'steerSensitivity');
+    wireSlider('cam-sens', 'camSmoothness');
 
-    document.getElementById('btn-reset-save').addEventListener('click', () => {
+    const dayToggle = document.getElementById('toggle-daycycle');
+    if (dayToggle) {
+      dayToggle.checked = Boolean(this.save.settings.dayCycle);
+      dayToggle.addEventListener('change', () => {
+        this.save.settings.dayCycle = dayToggle.checked;
+        persistSave(this.save);
+      });
+    }
+    const fpsToggle = document.getElementById('toggle-fps');
+    if (fpsToggle) {
+      fpsToggle.checked = Boolean(this.save.settings.showFps);
+      fpsToggle.addEventListener('change', () => {
+        this.save.settings.showFps = fpsToggle.checked;
+        document.getElementById('hud-fps').classList.toggle('hidden', !fpsToggle.checked);
+        persistSave(this.save);
+      });
+      document.getElementById('hud-fps').classList.toggle('hidden', !fpsToggle.checked);
+    }
+
+    // Two-tap safe Reset Save confirmation
+    const resetBtn = document.getElementById('btn-reset-save');
+    resetBtn.addEventListener('click', () => {
+      if (!this.resetArmed) {
+        this.resetArmed = true;
+        resetBtn.textContent = this.tr('confirmReset');
+        setTimeout(() => {
+          this.resetArmed = false;
+          resetBtn.textContent = this.tr('resetSave');
+        }, 4000);
+        return;
+      }
+      this.resetArmed = false;
+      resetBtn.textContent = this.tr('resetSave');
       this.save = resetSaveData();
       this.autoState.x = 0; this.autoState.z = 36; this.autoState.yaw = 0;
-      this.autoState.fuel = 100; this.autoState.health = 100;
+      this.autoState.fuel = 100; this.autoState.health = 100; this.autoState.speed = 0;
+      this.activeMission = null;
+      this.meter = { active: false, distMeters: 0, waitSec: 0, fare: 0 };
       this.playerAuto.applyColors(this.getActiveCustomColors());
+      this.applyGraphics(this.save.settings.graphics);
+      this.applyLanguage(this.save.settings.language);
       this.showToast('Save data reset');
     });
 
-    // Pause / Resume / Menu
     document.getElementById('btn-pause').addEventListener('click', () => this.setMode('paused'));
     document.getElementById('btn-resume').addEventListener('click', () => this.setMode(this.activeMission ? 'mission' : 'roaming'));
     document.getElementById('btn-pause-menu').addEventListener('click', () => this.setMode('menu'));
 
-    // HUD Quick Actions
     document.getElementById('btn-cam').addEventListener('click', () => {
       this.camMode = (this.camMode + 1) % 3;
-      this.showToast(this.camMode === 2 ? 'Interior Cockpit View' : this.camMode === 1 ? 'Wide Chase Cam' : 'Exterior Cam');
+      this.showToast(this.camMode === 2 ? 'Interior Cockpit View' : this.camMode === 1 ? 'Wide Chase Cam' : 'Close Chase Cam');
     });
     document.getElementById('btn-ind-left').addEventListener('click', () => {
       this.indicator = this.indicator === -1 ? 0 : -1;
@@ -793,12 +1040,14 @@ export class MumbaiAutoGame {
     } else if (this.nearbyService.type === 'dropoff') {
       this.completeDropoff();
     } else if (this.nearbyService.type === 'fuel') {
-      const fCost = Math.max(0, Math.round((100 - this.autoState.fuel) * 1.1));
-      const rCost = Math.max(0, Math.round((100 - this.autoState.health) * 1.2));
+      const fCost = Math.max(0, Math.round((100 - this.autoState.fuel) * FARE_RULES.fuelCostPerPercent));
+      const rCost = Math.max(0, Math.round((100 - this.autoState.health) * FARE_RULES.repairCostPerPercent));
       const total = fCost + rCost;
       if (total === 0) { this.showToast('Full tank & mint auto!'); return; }
       if (this.save.money < total) { this.showToast(`Need ₹${total}`); return; }
       this.save.money -= total;
+      this.save.fuelSpent += fCost;
+      this.save.repairSpent += rCost;
       this.autoState.fuel = 100;
       this.autoState.health = 100;
       persistSave(this.save);
@@ -806,6 +1055,10 @@ export class MumbaiAutoGame {
       this.showToast(`Refueled & Repaired (-₹${total})`);
     } else if (this.nearbyService.type === 'garage') {
       this.setMode('garage');
+    } else if (this.nearbyService.type === 'stand') {
+      this.generateMissionBoard();
+      this.renderMissionsUI();
+      document.getElementById('missions-menu').classList.remove('hidden');
     }
   }
 
@@ -814,31 +1067,38 @@ export class MumbaiAutoGame {
       this.keys[e.code] = true;
       if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault();
       if (e.code === 'KeyH') this.sound.playHorn(this.save.selectedAuto.horn);
-      if (e.code === 'KeyC') {
-        this.camMode = (this.camMode + 1) % 3;
-      }
+      if (e.code === 'KeyC') this.camMode = (this.camMode + 1) % 3;
       if (e.code === 'KeyE') this.handleContextAction();
       if (e.code === 'KeyQ') this.indicator = this.indicator === -1 ? 0 : -1;
       if (e.code === 'KeyZ') this.indicator = this.indicator === 1 ? 0 : 1;
       if (e.code === 'KeyL') this.headlightsForced = this.headlightsForced === true ? false : true;
-      if (e.code === 'KeyP' || e.code === 'Escape') {
-        if (this.mode === 'roaming' || this.mode === 'mission') this.setMode('paused');
-        else if (this.mode === 'paused') this.setMode(this.activeMission ? 'mission' : 'roaming');
-      }
+      if (e.code === 'KeyP' || e.code === 'Escape') this.handleBackButton();
     });
     window.addEventListener('keyup', (e) => { this.keys[e.code] = false; });
 
+    // Multi-touch safe pointer bindings (simultaneous steering + gas + brake + horn!)
     const bindTouch = (id, key) => {
       const el = document.getElementById(id);
       if (!el) return;
-      const on = (e) => { e.preventDefault(); this.sound.init(); this.touch[key] = true; el.classList.add('pressed'); };
-      const off = (e) => { e.preventDefault(); this.touch[key] = false; el.classList.remove('pressed'); };
-      el.addEventListener('touchstart', on, { passive: false });
-      el.addEventListener('touchend', off, { passive: false });
-      el.addEventListener('touchcancel', off, { passive: false });
-      el.addEventListener('mousedown', on);
-      el.addEventListener('mouseup', off);
-      el.addEventListener('mouseleave', off);
+      const activeIds = new Set();
+      const on = (e) => {
+        e.preventDefault();
+        this.sound.init();
+        if (e.pointerId !== undefined) activeIds.add(e.pointerId);
+        this.touch[key] = true;
+        el.classList.add('pressed');
+      };
+      const off = (e) => {
+        if (e.pointerId !== undefined) activeIds.delete(e.pointerId);
+        if (activeIds.size === 0 || e.pointerId === undefined) {
+          this.touch[key] = false;
+          el.classList.remove('pressed');
+        }
+      };
+      el.addEventListener('pointerdown', on);
+      el.addEventListener('pointerup', off);
+      el.addEventListener('pointercancel', off);
+      el.addEventListener('pointerleave', off);
     };
     bindTouch('tc-left', 'left');
     bindTouch('tc-right', 'right');
@@ -848,23 +1108,23 @@ export class MumbaiAutoGame {
     bindTouch('tc-handbrake', 'handbrake');
 
     const hornEl = document.getElementById('tc-horn');
-    hornEl.addEventListener('touchstart', (e) => { e.preventDefault(); this.sound.init(); this.sound.playHorn(this.save.selectedAuto.horn); }, { passive: false });
-    hornEl.addEventListener('mousedown', () => { this.sound.init(); this.sound.playHorn(this.save.selectedAuto.horn); });
+    hornEl.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.sound.init();
+      this.sound.playHorn(this.save.selectedAuto.horn);
+    });
   }
 
-  // === SIMULATION UPDATE ===
   updateDayNightWeather(dt) {
     if (this.save.settings.dayCycle && (this.mode === 'roaming' || this.mode === 'mission')) {
-      this.save.settings.timeOfDay = (this.save.settings.timeOfDay + dt * 0.06) % 24;
+      this.save.settings.timeOfDay = (this.save.settings.timeOfDay + dt * 0.05) % 24;
     }
-    const t = this.save.settings.timeOfDay;
-    // Compute daylight 0 (night) -> 1 (midday)
-    const dayFactor = THREE.MathUtils.clamp(Math.sin(((t - 6) / 12) * Math.PI) * 1.15, 0, 1);
+    const tod = this.save.settings.timeOfDay;
+    const dayFactor = THREE.MathUtils.clamp(Math.sin(((tod - 6) / 12) * Math.PI) * 1.15, 0, 1);
     const nightFactor = 1 - dayFactor;
     const isCloudy = this.save.settings.weather === 'cloudy';
     const isMonsoon = this.save.settings.weather === 'monsoon';
 
-    // Update sky gradient periodically
     const skyKey = `${Math.round(dayFactor * 10)}_${this.save.settings.weather}`;
     if (skyKey !== this.lastSkyKey) {
       this.lastSkyKey = skyKey;
@@ -894,39 +1154,35 @@ export class MumbaiAutoGame {
       this.updateEnvFromSky(dayFactor > 0.3 ? 0x62666b : 0x2a272a);
     }
 
-    // Lighting intensities
     const weatherDim = isMonsoon ? 0.52 : isCloudy ? 0.72 : 1.0;
     this.sun.intensity = (0.35 + dayFactor * 1.35) * weatherDim;
-    this.hemi.intensity = (0.38 + dayFactor * 0.7) * weatherDim;
+    this.hemi.intensity = (0.4 + dayFactor * 0.72) * weatherDim;
     this.scene.fog.color.setHex(
       isMonsoon ? (dayFactor > 0.3 ? 0x45586b : 0x222630) :
       dayFactor < 0.25 ? 0x1a1c28 :
       dayFactor < 0.55 ? 0xdfb895 : 0xc8e4ec
     );
-    this.scene.fog.density = isMonsoon ? 0.0052 : isCloudy ? 0.0032 : 0.0019;
+    this.scene.fog.density = isMonsoon ? 0.0048 : isCloudy ? 0.003 : 0.0018;
 
     this.world.setWetness(isMonsoon ? 1 : 0);
     this.world.setNightFactor(isMonsoon ? Math.max(0.5, nightFactor) : nightFactor);
 
-    // Rain streaks
     this.rainPoints.visible = isMonsoon;
     if (isMonsoon) {
       this.rainPoints.position.set(this.autoState.x, 0, this.autoState.z);
       const pos = this.rainGeo.attributes.position.array;
-      for (let i = 0; i < this.rainCount; i++) {
+      const limit = (GRAPHICS_PRESETS[this.save.settings.graphics] || GRAPHICS_PRESETS.MEDIUM).rainCount;
+      for (let i = 0; i < limit; i++) {
         pos[i * 3 + 1] -= 38 * dt;
         if (pos[i * 3 + 1] < 0) pos[i * 3 + 1] = 32;
       }
       this.rainGeo.attributes.position.needsUpdate = true;
-
-      // Animate windshield wiper during monsoon!
       this.wiperPhase += dt * 5.2;
       this.playerAuto.wiperPivot.rotation.z = Math.sin(this.wiperPhase) * 0.75;
     } else {
-      this.playerAuto.wiperPivot.rotation.z = THREE.MathUtils.lerp(this.playerAuto.wiperPivot.rotation.z, -0.35, dt * 6);
+      this.playerAuto.wiperPivot.rotation.z = THREE.MathUtils.lerp(this.playerAuto.wiperPivot.rotation.z, -1.28, dt * 6);
     }
 
-    // Dynamic auto headlights
     const lightsOn = this.headlightsForced !== null ? this.headlightsForced : (nightFactor > 0.4 || isMonsoon);
     this.playerAuto.headSpot.intensity = lightsOn ? 18 : 0;
     this.playerAuto.hlHaloMat.opacity = lightsOn ? 0.85 : 0;
@@ -935,11 +1191,12 @@ export class MumbaiAutoGame {
   updatePlayerPhysics(dt) {
     const a = this.autoState;
     const upg = this.save.upgrades;
-    const maxSpeed = 20 + upg.engine * 2.4; // ~22..32 m/s (80..115 km/h)
-    const accel = 11.5 + upg.engine * 1.4;
-    const brakeForce = 16 + upg.brakes * 2.2;
-    const steerRate = 2.05 + upg.handling * 0.14;
-    const fuelEfficiency = 0.045 / (1 + (upg.fuel - 1) * 0.18);
+    const maxSpeed = 20 + upg.engine * 2.5;
+    const accel = 10.8 + upg.engine * 1.45; // Weighted pickup feel
+    const brakeForce = 16 + upg.brakes * 2.3;
+    const steerSens = this.save.settings.steerSensitivity || 1.0;
+    const steerRate = (1.95 + upg.handling * 0.14) * steerSens;
+    const fuelEfficiency = 0.042 / (1 + (upg.fuel - 1) * 0.18);
 
     const gas = this.keys.ArrowUp || this.keys.KeyW || this.touch.gas;
     const brake = this.keys.ArrowDown || this.keys.KeyS || this.touch.brake;
@@ -969,58 +1226,84 @@ export class MumbaiAutoGame {
     const prevZ = a.z;
 
     const steerInput = (left ? 1 : 0) - (right ? 1 : 0);
-    a.steerAngle = THREE.MathUtils.lerp(a.steerAngle, steerInput * 0.45, Math.min(1, dt * 10));
+    // Natural steering return when released
+    const steerLerp = steerInput === 0 ? 12.5 : 8.5 * steerSens;
+    a.steerAngle = THREE.MathUtils.lerp(a.steerAngle, steerInput * 0.46, Math.min(1, dt * steerLerp));
 
     if (Math.abs(a.speed) > 0.25) {
       const turnDir = a.speed >= 0 ? 1 : -1;
       const speedFactor = THREE.MathUtils.clamp(Math.abs(a.speed) / 6, 0.25, 1.0);
-      a.yaw += steerInput * steerRate * speedFactor * turnDir * (hb ? 1.35 : 1.0) * dt;
+      a.yaw += (a.steerAngle / 0.46) * steerRate * speedFactor * turnDir * (hb ? 1.35 : 1.0) * dt;
     }
 
     a.x -= Math.sin(a.yaw) * a.speed * dt;
     a.z -= Math.cos(a.yaw) * a.speed * dt;
-
-    // World bounds clamp
     a.x = THREE.MathUtils.clamp(a.x, -WORLD_BOUND, WORLD_BOUND);
     a.z = THREE.MathUtils.clamp(a.z, -WORLD_BOUND, WORLD_BOUND);
 
-    // Building & seawall AABB collisions
+    // Building & seawall collision
     const radius = 1.15;
     for (let i = 0; i < this.world.colliders.length; i++) {
       const c = this.world.colliders[i];
       if (a.x + radius > c.minX && a.x - radius < c.maxX && a.z + radius > c.minZ && a.z - radius < c.maxZ) {
-        if (Math.abs(a.speed) > 4) {
+        if (Math.abs(a.speed) > 3.5) {
           this.sound.playCollision(Math.abs(a.speed) / maxSpeed);
-          const dmg = (Math.abs(a.speed) * 0.45) / (1 + (upg.armor - 1) * 0.2);
+          const dmg = (Math.abs(a.speed) * 0.42) / (1 + (upg.armor - 1) * 0.22);
           a.health = Math.max(5, a.health - dmg);
           a.suspVel += 2.2;
         }
         a.x = prevX;
         a.z = prevZ;
-        a.speed *= -0.3;
+        a.speed *= -0.28;
         break;
       }
     }
 
-    // Fuel consumption & distance tracking
+    // Distance, fuel & digital fare meter update
     const moved = Math.hypot(a.x - prevX, a.z - prevZ);
     if (moved > 0.01) {
       a.fuel = Math.max(0, a.fuel - moved * fuelEfficiency);
       this.save.totalDistanceKm += moved / 1000;
+
+      // Subtle road bump response
+      if (Math.abs(a.speed) > 8 && Math.random() < 0.025) {
+        a.suspVel += (Math.random() - 0.5) * 0.9;
+      }
     }
 
-    // Suspension bounce, pitch & roll
-    const targetPitch = (gas ? -0.04 : brake ? 0.055 : 0);
-    const targetRoll = -steerInput * Math.min(0.11, Math.abs(a.speed) * 0.005);
+    if (this.meter.active && this.activeMission) {
+      this.meter.distMeters += moved;
+      if (Math.abs(a.speed) < 0.8 && this.meter.waitSec * FARE_RULES.waitingRatePerSec < FARE_RULES.waitingMaxCharge) {
+        this.meter.waitSec += dt;
+      }
+      const tod = this.save.settings.timeOfDay;
+      const isNight = tod >= 23 || tod < 5;
+      const isRain = this.save.settings.weather === 'monsoon';
+      const extraDist = Math.max(0, this.meter.distMeters - FARE_RULES.baseDistMeters);
+      let fare = FARE_RULES.baseFare + extraDist * FARE_RULES.ratePerMeter + this.meter.waitSec * FARE_RULES.waitingRatePerSec;
+      fare *= FARE_RULES.missionTypeMult[this.activeMission.rideType] || 1.0;
+      if (isNight) fare *= FARE_RULES.nightSurchargeMult;
+      if (isRain) fare *= FARE_RULES.rainBonusMult;
+      this.meter.fare = fare;
+    }
+
+    // Track visited neighborhoods
+    const loc = this.world.getNearestLocation(a.x, a.z);
+    if (loc && !this.save.visitedAreas.includes(loc.id)) {
+      this.save.visitedAreas.push(loc.id);
+    }
+
+    // Spring suspension physics
+    const targetPitch = (gas ? -0.042 : brake ? 0.056 : 0);
+    const targetRoll = -(a.steerAngle / 0.46) * Math.min(0.11, Math.abs(a.speed) * 0.005);
     a.pitch = THREE.MathUtils.lerp(a.pitch, targetPitch, Math.min(1, dt * 8));
     a.roll = THREE.MathUtils.lerp(a.roll, targetRoll, Math.min(1, dt * 8));
     const stiffness = 60 + upg.suspension * 12;
     const damping = 9 + upg.suspension * 1.4;
-    const springF = -stiffness * a.suspY - damping * a.suspVel;
-    a.suspVel += springF * dt;
+    a.suspVel += (-stiffness * a.suspY - damping * a.suspVel) * dt;
     a.suspY += a.suspVel * dt;
 
-    // Wheel spin & steering visual sync
+    // Apply transforms
     a.wheelSpin -= a.speed * dt * 1.85;
     this.playerAuto.root.position.set(a.x, 0, a.z);
     this.playerAuto.root.rotation.y = a.yaw;
@@ -1031,11 +1314,9 @@ export class MumbaiAutoGame {
     this.playerAuto.frontWheel.rotation.x = a.wheelSpin;
     this.playerAuto.rearWheels.forEach((w) => { w.rotation.x = a.wheelSpin; });
 
-    // Brake light brightness
+    // Lights & blinkers
     this.playerAuto.brakeLensMat.color.setHex(a.braking ? 0xff2b20 : 0x991b1b);
     this.playerAuto.brakeHaloMat.opacity = a.braking ? 0.95 : 0.42;
-
-    // Turn indicator blinking & tick-tock click
     if (this.indicator !== 0) {
       this.indTimer += dt;
       if (this.indTimer >= 0.42) {
@@ -1053,11 +1334,9 @@ export class MumbaiAutoGame {
     this.playerAuto.indLHaloMat.opacity = lOn ? 0.9 : 0;
     this.playerAuto.indRHaloMat.opacity = rOn ? 0.9 : 0;
 
-    // Keep shadow camera centered on player
     this.sun.position.set(a.x - 75, 115, a.z + 55);
     this.sun.target.position.set(a.x, 0, a.z);
 
-    // Update audio
     this.sound.updateContinuous({
       speedRatio: Math.min(1, Math.abs(a.speed) / maxSpeed),
       braking: a.braking && Math.abs(a.speed) > 2,
@@ -1075,29 +1354,47 @@ export class MumbaiAutoGame {
       const v = this.trafficPool[i];
       if (!v.mesh.visible) continue;
 
-      let blocked = false;
-      // Stop for red/yellow traffic signals before entering intersection
-      const sig = this.world.getSignalAt(v.x, v.z, v.axis);
-      if (sig === 'red') {
-        const dNext = v.axis === 'ns' ? (v.z - Math.round(v.z / 420) * 420) : (v.x - Math.round(v.x / 420) * 420);
-        if (Math.sign(-dNext) === v.dir && Math.abs(dNext) > 13 && Math.abs(dNext) < 26) {
-          blocked = true;
-        }
-      }
-
-      // Simple safe distance check against player
       const dPlayer = Math.hypot(v.x - px, v.z - pz);
-      if (dPlayer < 9.5) {
-        const fwdDot = v.axis === 'ns' ? (pz - v.z) * v.dir : (px - v.x) * v.dir;
-        if (fwdDot > 0) blocked = true;
-      }
+      let blocked = false;
 
-      // Player collision with traffic vehicle
-      if (dPlayer < (v.width * 0.5 + 1.05) && Math.abs(this.autoState.speed) > 1.5 && (this.mode === 'roaming' || this.mode === 'mission')) {
-        this.sound.playCollision(0.6);
-        this.autoState.health = Math.max(5, this.autoState.health - 4);
-        this.autoState.speed *= -0.25;
-        this.autoState.suspVel += 1.6;
+      // Detailed signal + spacing AI for nearby vehicles (< 220m); simplified glide beyond
+      if (dPlayer < 220) {
+        const nearInt = this.world.getNearestIntersection(v.x, v.z);
+        const sig = this.world.getSignalAt(nearInt.x, nearInt.z, v.axis);
+        if (sig === 'red') {
+          const dNext = v.axis === 'ns' ? (v.z - nearInt.z) : (v.x - nearInt.x);
+          if (Math.sign(-dNext) === v.dir && Math.abs(dNext) > 13 && Math.abs(dNext) < 26) {
+            blocked = true;
+          }
+        }
+
+        // Safe distance behind player
+        if (dPlayer < 10.5) {
+          const fwdDot = v.axis === 'ns' ? (pz - v.z) * v.dir : (px - v.x) * v.dir;
+          if (fwdDot > 0) blocked = true;
+        }
+
+        // Safe following distance behind other traffic vehicles in same lane!
+        if (!blocked) {
+          for (let j = 0; j < this.trafficPool.length; j++) {
+            if (i === j) continue;
+            const o = this.trafficPool[j];
+            if (!o.mesh.visible || o.axis !== v.axis || o.dir !== v.dir || o.roadCoord !== v.roadCoord) continue;
+            const ahead = v.axis === 'ns' ? (o.z - v.z) * v.dir : (o.x - v.x) * v.dir;
+            if (ahead > 0 && ahead < (v.length + o.length) * 0.65 + 5) {
+              blocked = true;
+              break;
+            }
+          }
+        }
+
+        // Collision with player
+        if (dPlayer < (v.width * 0.5 + 1.05) && Math.abs(this.autoState.speed) > 1.5 && (this.mode === 'roaming' || this.mode === 'mission')) {
+          this.sound.playCollision(0.6);
+          this.autoState.health = Math.max(5, this.autoState.health - 4);
+          this.autoState.speed *= -0.25;
+          this.autoState.suspVel += 1.5;
+        }
       }
 
       const targetSpd = blocked ? 0 : v.maxSpeed;
@@ -1105,26 +1402,32 @@ export class MumbaiAutoGame {
 
       if (v.axis === 'ns') {
         v.z += v.dir * v.speed * dt;
-        if (v.z > 440) v.z = -440;
-        if (v.z < -440) v.z = 440;
+        if (v.z > 660) v.z = -660;
+        if (v.z < -660) v.z = 660;
         v.mesh.rotation.y = v.dir > 0 ? Math.PI : 0;
       } else {
         v.x += v.dir * v.speed * dt;
-        if (v.x > 440) v.x = -440;
-        if (v.x < -440) v.x = 440;
+        if (v.x > 660) v.x = -660;
+        if (v.x < -660) v.x = 660;
         v.mesh.rotation.y = v.dir > 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
       }
       v.mesh.position.set(v.x, 0, v.z);
     }
 
-    // Pedestrians strolling along sidewalks
+    // Articulated pedestrians strolling along sidewalks
     for (let i = 0; i < this.pedestrians.length; i++) {
       const p = this.pedestrians[i];
       if (!p.mesh.visible) continue;
       p.pos += p.dir * p.speed * dt;
-      if (p.pos > 420 || p.pos < -420) p.dir *= -1;
-      if (p.axis === 'ns') p.mesh.position.set(p.roadCoord + p.side * 14.2, 0, p.pos);
-      else p.mesh.position.set(p.pos, 0, p.roadCoord + p.side * 14.2);
+      if (p.pos > 640 || p.pos < -640) p.dir *= -1;
+      if (p.axis === 'ns') p.mesh.position.set(p.roadCoord + p.side * 14.5, 0, p.pos);
+      else p.mesh.position.set(p.pos, 0, p.roadCoord + p.side * 14.5);
+      p.phase += dt * 7;
+      const ud = p.mesh.userData;
+      if (ud && ud.legL && ud.legR) {
+        ud.legL.rotation.x = Math.sin(p.phase) * 0.35;
+        ud.legR.rotation.x = -Math.sin(p.phase) * 0.35;
+      }
     }
   }
 
@@ -1136,67 +1439,87 @@ export class MumbaiAutoGame {
     if (this.activeMission) {
       const m = this.activeMission;
       const target = m.phase === 'pickup' ? m.from : m.to;
-      const dist = Math.hypot(a.x - target.x, a.z - target.z);
-      if (dist < 14) {
+      if (Math.hypot(a.x - target.x, a.z - target.z) < 15) {
         this.nearbyService = { type: m.phase, data: m };
-        btn.textContent = m.phase === 'pickup' ? `PICK UP ${m.passengerName.toUpperCase()}` : 'DROP OFF PASSENGER';
+        btn.textContent = m.phase === 'pickup' ? `${this.tr('pickUp')} ${m.passengerName.toUpperCase()}` : this.tr('dropOff');
         btn.classList.remove('hidden');
         return;
       }
     }
-
     for (const fs of FUEL_STATIONS) {
       if (Math.hypot(a.x - fs.x, a.z - fs.z) < fs.radius) {
         this.nearbyService = { type: 'fuel', data: fs };
-        btn.textContent = 'REFUEL & REPAIR';
+        btn.textContent = this.tr('nearbyFuel');
         btn.classList.remove('hidden');
         return;
       }
     }
-
     for (const gs of GARAGE_SPOTS) {
       if (Math.hypot(a.x - gs.x, a.z - gs.z) < gs.radius) {
         this.nearbyService = { type: 'garage', data: gs };
-        btn.textContent = 'OPEN GARAGE';
+        btn.textContent = this.tr('nearbyGarage');
         btn.classList.remove('hidden');
         return;
       }
     }
-
+    for (const st of AUTO_STANDS) {
+      if (Math.hypot(a.x - st.x, a.z - st.z) < st.radius) {
+        this.nearbyService = { type: 'stand', data: st };
+        btn.textContent = this.tr('nearbyStand');
+        btn.classList.remove('hidden');
+        return;
+      }
+    }
     btn.classList.add('hidden');
   }
 
   updateCamera(dt) {
     const a = this.autoState;
+    const smooth = (this.save.settings.camSmoothness || 1.0) * 8.0;
     if (this.mode === 'menu') {
       this.garageOrbit += dt * 0.24;
-      const cx = a.x + Math.sin(this.garageOrbit) * 6.8;
-      const cz = a.z + Math.cos(this.garageOrbit) * 6.8;
-      this.camera.position.lerp(new THREE.Vector3(cx, 2.6, cz), Math.min(1, dt * 4));
+      this.camera.position.lerp(new THREE.Vector3(a.x + Math.sin(this.garageOrbit) * 6.8, 2.6, a.z + Math.cos(this.garageOrbit) * 6.8), Math.min(1, dt * 4));
       this.camera.lookAt(a.x, 1.1, a.z);
       return;
     }
-
     if (this.mode === 'garage') {
       this.garageOrbit += dt * 0.4;
-      this.camera.position.set(a.x + Math.sin(this.garageOrbit) * 4.8, 1.9, a.z + Math.cos(this.garageOrbit) * 4.8);
+      this.camera.position.set(a.x + Math.sin(this.garageOrbit) * 4.8, 1.85, a.z + Math.cos(this.garageOrbit) * 4.8);
       this.camera.lookAt(a.x, 0.95, a.z);
       return;
     }
-
     if (this.camMode === 2) {
-      // Interior First-Person Cockpit View
-      const eyeX = a.x - Math.sin(a.yaw) * 0.15;
-      const eyeZ = a.z - Math.cos(a.yaw) * 0.15;
-      this.camera.position.set(eyeX, 1.38 + a.suspY, eyeZ);
-      this.camera.lookAt(a.x - Math.sin(a.yaw) * 18, 1.15, a.z - Math.cos(a.yaw) * 18);
+      this.camera.position.set(a.x - Math.sin(a.yaw) * 0.58, 1.44 + a.suspY, a.z - Math.cos(a.yaw) * 0.58);
+      this.camera.lookAt(a.x - Math.sin(a.yaw) * 20, 1.24 + a.suspY * 0.5, a.z - Math.cos(a.yaw) * 20);
     } else {
       const dist = this.camMode === 1 ? 10.6 : 6.9;
       const height = this.camMode === 1 ? 4.8 : 3.2;
-      const tx = a.x + Math.sin(a.yaw) * dist;
-      const tz = a.z + Math.cos(a.yaw) * dist;
-      this.camera.position.lerp(new THREE.Vector3(tx, height + a.suspY * 0.3, tz), Math.min(1, dt * 8.5));
+      this.camera.position.lerp(
+        new THREE.Vector3(a.x + Math.sin(a.yaw) * dist, height + a.suspY * 0.3, a.z + Math.cos(a.yaw) * dist),
+        Math.min(1, dt * smooth)
+      );
       this.camera.lookAt(a.x - Math.sin(a.yaw) * 6, 1.25, a.z - Math.cos(a.yaw) * 6);
+    }
+  }
+
+  updateDynamicResolution(dt) {
+    this.fpsAccum += dt;
+    this.fpsFrames += 1;
+    if (this.fpsAccum < 1.0) return;
+    this.currentFps = Math.round(this.fpsFrames / this.fpsAccum);
+    this.fpsAccum = 0;
+    this.fpsFrames = 0;
+
+    const fpsEl = document.getElementById('hud-fps');
+    if (fpsEl && this.save.settings.showFps) fpsEl.textContent = `${this.currentFps} FPS`;
+
+    const preset = GRAPHICS_PRESETS[this.save.settings.graphics] || GRAPHICS_PRESETS.MEDIUM;
+    if (this.currentFps < preset.targetFps - 6 && this.dynamicScale > preset.minPixelRatio) {
+      this.dynamicScale = Math.max(preset.minPixelRatio, this.dynamicScale - 0.1);
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pixelRatio) * this.dynamicScale);
+    } else if (this.currentFps > preset.targetFps + 12 && this.dynamicScale < 1.0) {
+      this.dynamicScale = Math.min(1.0, this.dynamicScale + 0.05);
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pixelRatio) * this.dynamicScale);
     }
   }
 
@@ -1204,25 +1527,27 @@ export class MumbaiAutoGame {
     const kmh = Math.round(Math.abs(this.autoState.speed) * 3.6);
     document.getElementById('hud-speed').textContent = `${kmh}`;
     document.getElementById('hud-money').textContent = `₹${this.save.money}`;
+    document.getElementById('hud-meter').textContent = this.meter.active ? `₹${Math.round(this.meter.fare)}` : '—';
     document.getElementById('hud-fuel-bar').style.width = `${Math.round(this.autoState.fuel)}%`;
     document.getElementById('hud-hp-bar').style.width = `${Math.round(this.autoState.health)}%`;
 
     const loc = this.world.getNearestLocation(this.autoState.x, this.autoState.z);
-    document.getElementById('hud-location').textContent = `${loc.name} · ${loc.marathi}`;
+    const localName = this.save.settings.language === 'mr' ? loc.marathi : this.save.settings.language === 'hi' ? loc.hindi : loc.name;
+    document.getElementById('hud-location').textContent = `${loc.name} · ${localName === loc.name ? loc.marathi : localName}`;
 
     if (this.activeMission) {
       const m = this.activeMission;
       const target = m.phase === 'pickup' ? m.from : m.to;
       const d = Math.round(Math.hypot(this.autoState.x - target.x, this.autoState.z - target.z));
       document.getElementById('hud-mission').textContent =
-        m.phase === 'pickup' ? `PICKUP: ${m.from.label} (${d}m)` : `DROP: ${m.to.label} (${d}m) · ₹${m.reward}`;
+        m.phase === 'pickup' ? `${this.tr('pickUp')}: ${m.from.label}` : `${this.tr('dropOff')}: ${m.to.label}`;
       document.getElementById('hud-dist').textContent = `${d}m`;
     } else if (this.gpsWaypoint) {
       const d = Math.round(Math.hypot(this.autoState.x - this.gpsWaypoint.x, this.autoState.z - this.gpsWaypoint.z));
       document.getElementById('hud-mission').textContent = `GPS: ${this.gpsWaypoint.label}`;
       document.getElementById('hud-dist').textContent = `${d}m`;
     } else {
-      document.getElementById('hud-mission').textContent = 'FREE ROAM — Open Missions for fares';
+      document.getElementById('hud-mission').textContent = this.tr('freeRoamHint');
       document.getElementById('hud-dist').textContent = '—';
     }
 
@@ -1234,17 +1559,17 @@ export class MumbaiAutoGame {
       const h = mc.height;
       ctx.fillStyle = '#0b222b';
       ctx.fillRect(0, 0, w, h);
-      const scale = 0.24;
+      const scale = 0.16;
       const ox = w / 2;
       const oy = h / 2;
       const toMini = (x, z) => [ox + (x - this.autoState.x) * scale, oy + (z - this.autoState.z) * scale];
 
       ctx.strokeStyle = '#64748b';
-      ctx.lineWidth = 6;
+      ctx.lineWidth = 4;
       GRID_COORDS.forEach((c) => {
-        let [x1, y1] = toMini(c, -450); let [x2, y2] = toMini(c, 450);
+        let [x1, y1] = toMini(c, -660); let [x2, y2] = toMini(c, 660);
         ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-        [x1, y1] = toMini(-450, c); [x2, y2] = toMini(450, c);
+        [x1, y1] = toMini(-660, c); [x2, y2] = toMini(660, c);
         ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
       });
 
@@ -1263,21 +1588,19 @@ export class MumbaiAutoGame {
       if (this.gpsWaypoint) {
         const [gx, gy] = toMini(this.gpsWaypoint.x, this.gpsWaypoint.z);
         ctx.fillStyle = '#22c55e';
-        ctx.beginPath(); ctx.arc(gx, gy, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(gx, gy, 4.5, 0, Math.PI * 2); ctx.fill();
       }
 
-      // Player heading arrow
       ctx.save();
       ctx.translate(ox, oy);
       ctx.rotate(-this.autoState.yaw);
       ctx.fillStyle = '#ffcb05';
       ctx.beginPath();
-      ctx.moveTo(0, -7); ctx.lineTo(5, 6); ctx.lineTo(-5, 6); ctx.closePath();
+      ctx.moveTo(0, -6); ctx.lineTo(4.5, 5); ctx.lineTo(-4.5, 5); ctx.closePath();
       ctx.fill();
       ctx.restore();
     }
 
-    // Pulse beacon ring
     if (this.destBeacon.group.visible) {
       const s = 1 + Math.sin(this.elapsed * 5) * 0.14;
       this.destBeacon.ring.scale.set(s, s, 1);
@@ -1289,6 +1612,7 @@ export class MumbaiAutoGame {
     const dt = Math.min(this.clock.getDelta(), 0.05);
     this.elapsed += dt;
 
+    this.updateDynamicResolution(dt);
     this.updateDayNightWeather(dt);
 
     if (this.mode === 'roaming' || this.mode === 'mission') {
@@ -1296,10 +1620,18 @@ export class MumbaiAutoGame {
       this.updateTrafficAndPeds(dt);
       this.checkNearbyInteractions();
 
-      const viewDist = (GRAPHICS_PRESETS[this.save.settings.graphics] || GRAPHICS_PRESETS.MEDIUM).viewDistance;
-      this.world.updateStreaming(this.autoState.x, this.autoState.z, viewDist);
+      const preset = GRAPHICS_PRESETS[this.save.settings.graphics] || GRAPHICS_PRESETS.MEDIUM;
+      this.world.updateStreaming(this.autoState.x, this.autoState.z, preset.viewDistance, preset.midLodDistance);
 
-      // Periodic auto-save of position, fuel & health
+      this.routeTimer += dt;
+      if (this.gpsWaypoint && this.routeTimer > 0.6) {
+        this.routeTimer = 0;
+        this.currentRoutePts = this.world.computeRoute(
+          this.autoState.x, this.autoState.z,
+          this.gpsWaypoint.x, this.gpsWaypoint.z
+        );
+      }
+
       this.saveTimer += dt;
       if (this.saveTimer > 4) {
         this.saveTimer = 0;
@@ -1311,14 +1643,6 @@ export class MumbaiAutoGame {
           yaw: this.autoState.yaw,
         };
         persistSave(this.save);
-      }
-
-      // Recompute live route periodically when mission active
-      if (this.gpsWaypoint && Math.floor(this.elapsed * 2) % 3 === 0) {
-        this.currentRoutePts = this.world.computeRoute(
-          this.autoState.x, this.autoState.z,
-          this.gpsWaypoint.x, this.gpsWaypoint.z
-        );
       }
     } else if (this.mode === 'paused') {
       this.sound.updateContinuous({ active: false });
