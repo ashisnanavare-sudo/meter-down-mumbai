@@ -6,6 +6,14 @@ import {
   createGlowSpriteTexture,
   createContactShadowTexture,
   createRoadSignTexture,
+  createRoofTileTexture,
+  createBarkTexture,
+  createLeafCanopyTexture,
+  createBougainvilleaTexture,
+  createStripedAwningTexture,
+  createHomeFrontTexture,
+  createSignBoardTexture,
+  createWorkshopFrontTexture,
 } from './textures.js';
 
 const sharedTireTex = createTireTreadTexture();
@@ -831,13 +839,19 @@ export function createGarageBayMesh() {
 }
 
 // Shared prop materials (massive draw/memory savings across 16 city chunks)
-const propBarkMat = new THREE.MeshStandardMaterial({ color: 0x5c4330, roughness: 0.94 });
-const propPalmLeafMat = new THREE.MeshStandardMaterial({ color: 0x2f7d32, roughness: 0.72, side: THREE.DoubleSide });
-const propCanopyDark = new THREE.MeshStandardMaterial({ color: 0x245e29, roughness: 0.85 });
-const propCanopyLight = new THREE.MeshStandardMaterial({ color: 0x3b8036, roughness: 0.82 });
+const propBarkMat = new THREE.MeshStandardMaterial({ map: createBarkTexture(false), roughness: 0.94 });
+const propPalmBarkMat = new THREE.MeshStandardMaterial({ map: createBarkTexture(true), roughness: 0.92 });
+const propLeafTex = createLeafCanopyTexture();
+const propPalmLeafMat = new THREE.MeshStandardMaterial({ color: 0x3b8a34, roughness: 0.72, side: THREE.DoubleSide });
+const propCanopyDark = new THREE.MeshStandardMaterial({ map: propLeafTex, color: 0xd0e8b8, roughness: 0.85 });
+const propCanopyLight = new THREE.MeshStandardMaterial({ map: propLeafTex, color: 0xf4ffd4, roughness: 0.80 });
+const propFlowerMat = new THREE.MeshStandardMaterial({ map: createBougainvilleaTexture(), roughness: 0.82 });
+const propPlanterMat = new THREE.MeshStandardMaterial({ color: 0x3a4240, roughness: 0.88 });
+const propLampGreenMat = new THREE.MeshStandardMaterial({ color: 0x1e4231, roughness: 0.48, metalness: 0.35 });
+const propLampGoldMat = new THREE.MeshStandardMaterial({ color: 0xc9a036, roughness: 0.35, metalness: 0.65 });
 const propSteelMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.52, metalness: 0.45 });
 const propConcreteMat = new THREE.MeshStandardMaterial({ color: 0x8b8f94, roughness: 0.90 });
-const propWoodMat = new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.92 });
+const propWoodMat = new THREE.MeshStandardMaterial({ color: 0x7c4824, roughness: 0.90 });
 const propGlassMat = new THREE.MeshStandardMaterial({ color: 0x99c4d8, roughness: 0.2, metalness: 0.2, transparent: true, opacity: 0.46 });
 const propTarpMats = [
   new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.78 }),
@@ -846,37 +860,65 @@ const propTarpMats = [
   new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.78 }),
 ];
 
+// Shared pitched-roof & home/eatery/workshop materials
+const propRoofMats = [
+  new THREE.MeshStandardMaterial({ map: createRoofTileTexture('#8f3b26'), roughness: 0.86 }),
+  new THREE.MeshStandardMaterial({ map: createRoofTileTexture('#b84523'), roughness: 0.84 }),
+  new THREE.MeshStandardMaterial({ map: createRoofTileTexture('#5e3729'), roughness: 0.88 }),
+];
+const propHomeFrontMats = [
+  new THREE.MeshStandardMaterial({ map: createHomeFrontTexture('#e9dcc2', '#5b331e', '#1f5a44'), roughness: 0.88 }),
+  new THREE.MeshStandardMaterial({ map: createHomeFrontTexture('#dfd4be', '#4f2c1b', '#7f3e2b'), roughness: 0.88 }),
+  new THREE.MeshStandardMaterial({ map: createHomeFrontTexture('#c7dad2', '#4a3222', '#1d5e59'), roughness: 0.88 }),
+];
+const propHomeWallMats = [
+  new THREE.MeshStandardMaterial({ color: 0xe4d6ba, roughness: 0.9 }),
+  new THREE.MeshStandardMaterial({ color: 0xd5c9b3, roughness: 0.9 }),
+  new THREE.MeshStandardMaterial({ color: 0xbdd1c8, roughness: 0.9 }),
+];
+const propAwningMat = new THREE.MeshStandardMaterial({ map: createStripedAwningTexture('#155e33', '#f2cf3d'), roughness: 0.76, side: THREE.DoubleSide });
+const propEaterySigns = [
+  new THREE.MeshBasicMaterial({ map: createSignBoardTexture('UDUPI HOTEL', '#c2410c', '#fff8e7') }),
+  new THREE.MeshBasicMaterial({ map: createSignBoardTexture('VADA PAV & CHAI', '#b91c1c', '#fef08a') }),
+  new THREE.MeshBasicMaterial({ map: createSignBoardTexture('SHREE BAKERY', '#166534', '#fff8e7') }),
+];
+const propWorkshopFrontMats = [
+  new THREE.MeshStandardMaterial({ map: createWorkshopFrontTexture('AUTO WORKSHOP'), roughness: 0.86 }),
+  new THREE.MeshStandardMaterial({ map: createWorkshopFrontTexture('TYRE & PUNCTURE'), roughness: 0.86 }),
+];
+
 export function createPalmTree(scale = 1) {
   const g = new THREE.Group();
-  // Gently curved segmented trunk
+  // Ringed brown gently curved coconut palm trunk
   for (let i = 0; i < 4; i++) {
     const seg = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18 - i * 0.015, 0.24 - i * 0.015, 2.2, 7),
-      propBarkMat
+      new THREE.CylinderGeometry(0.19 - i * 0.015, 0.27 - i * 0.015, 2.0, 8),
+      propPalmBarkMat
     );
-    seg.position.set(i * 0.14, 1.0 + i * 1.95, 0);
+    seg.position.set(i * 0.14, 0.95 + i * 1.72, 0);
     seg.rotation.z = -0.07 * (i + 1);
+    seg.castShadow = true;
     g.add(seg);
   }
   const topX = 0.46;
-  const topY = 7.9;
-  // Coconut cluster
-  const coc = new THREE.Mesh(new THREE.SphereGeometry(0.28, 7, 6), propWoodMat);
+  const topY = 7.0;
+  const coc = new THREE.Mesh(new THREE.SphereGeometry(0.30, 7, 6), propWoodMat);
   coc.position.set(topX, topY - 0.15, 0);
   g.add(coc);
-  // 8 drooping arched palm fronds (2 segments each so they curve gracefully!)
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
+  // 9 broad lush arching fronds
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
     const frond = new THREE.Group();
     frond.position.set(topX, topY, 0);
     frond.rotation.y = a;
-    const inner = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.06, 0.55), propPalmLeafMat);
-    inner.position.set(1.0, 0.28, 0);
-    inner.rotation.z = 0.28;
+    const inner = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.06, 0.76), propPalmLeafMat);
+    inner.position.set(1.1, 0.34, 0);
+    inner.rotation.z = 0.30;
+    inner.castShadow = true;
     frond.add(inner);
-    const tip = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.05, 0.36), propPalmLeafMat);
-    tip.position.set(2.65, -0.08, 0);
-    tip.rotation.z = -0.45;
+    const tip = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.05, 0.50), propPalmLeafMat);
+    tip.position.set(2.9, -0.14, 0);
+    tip.rotation.z = -0.52;
     frond.add(tip);
     g.add(frond);
   }
@@ -884,23 +926,33 @@ export function createPalmTree(scale = 1) {
   return g;
 }
 
-// Leafy Mumbai Rain-Tree / Banyan shade tree (organic multi-puff crown, zero harsh cones!)
+// Tall spreading sunlit avenue tree (textured grey-brown trunk + layered olive/lime foliage)
 export function createShadeTree(scale = 1) {
   const g = new THREE.Group();
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.42, 4.2, 7), propBarkMat);
-  trunk.position.y = 2.1;
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.46, 4.6, 8), propBarkMat);
+  trunk.position.y = 2.3;
+  trunk.castShadow = true;
   g.add(trunk);
+  // Flared forked branches for natural silhouette
+  [[-0.7, 4.2, 0.3, 0.42], [0.75, 4.3, -0.35, -0.45]].forEach(([bx, by, bz, rz]) => {
+    const br = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.22, 2.2, 6), propBarkMat);
+    br.position.set(bx, by, bz);
+    br.rotation.z = rz;
+    g.add(br);
+  });
   const puffs = [
-    [0, 5.4, 0, 2.5, propCanopyDark],
-    [-1.4, 4.8, 0.8, 1.85, propCanopyLight],
-    [1.45, 4.9, -0.6, 1.9, propCanopyLight],
-    [0.3, 4.6, 1.3, 1.65, propCanopyDark],
-    [-0.6, 5.9, -0.9, 1.75, propCanopyLight],
+    [0, 6.0, 0, 2.9, propCanopyDark],
+    [-1.7, 5.4, 0.9, 2.1, propCanopyLight],
+    [1.75, 5.5, -0.7, 2.2, propCanopyLight],
+    [0.4, 5.2, 1.6, 1.9, propCanopyDark],
+    [-0.8, 6.7, -1.0, 2.0, propCanopyLight],
+    [0.9, 6.4, 0.7, 1.85, propCanopyLight],
   ];
   puffs.forEach(([px, py, pz, r, mat]) => {
-    const p = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), mat);
+    const p = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), mat);
     p.position.set(px, py, pz);
-    p.scale.y = 0.76;
+    p.scale.y = 0.72;
+    p.castShadow = true;
     g.add(p);
   });
   g.scale.setScalar(scale);
@@ -925,22 +977,179 @@ export function createMetroViaductSegment(len = 80) {
   return g;
 }
 
+// Heritage dark-green & gold lantern streetlamp (matches sunlit avenue charm!)
 export function createStreetLamp() {
   const g = new THREE.Group();
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 7.0, 6), propSteelMat);
-  pole.position.y = 3.5; g.add(pole);
-  const arm = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.11, 0.11), propSteelMat);
-  arm.position.set(0.9, 6.9, 0); g.add(arm);
-  const hood = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.12, 0.28), propSteelMat);
-  hood.position.set(1.78, 6.82, 0); g.add(hood);
-  const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffe6a3 });
-  const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 0.2), bulbMat);
-  bulb.position.set(1.78, 6.72, 0); g.add(bulb);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.26, 0.9, 8), propLampGreenMat);
+  base.position.y = 0.45; g.add(base);
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.14, 8), propLampGoldMat);
+  collar.position.y = 0.92; g.add(collar);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.125, 4.6, 7), propLampGreenMat);
+  pole.position.y = 3.2; pole.castShadow = true; g.add(pole);
+  const capLow = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.14, 0.16, 8), propLampGoldMat);
+  capLow.position.y = 5.5; g.add(capLow);
+  const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.68, 0.42), new THREE.MeshBasicMaterial({ color: 0xfff3d0 }));
+  lantern.position.y = 5.9; g.add(lantern);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.32, 4), propLampGreenMat);
+  roof.position.y = 6.38; roof.rotation.y = Math.PI * 0.25; g.add(roof);
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: warmGlowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.0 }));
-  glow.position.set(1.78, 6.55, 0);
+  glow.position.set(0, 5.9, 0);
   glow.scale.set(5.2, 5.2, 1);
   g.add(glow);
   return { group: g, glow };
+}
+
+// Vibrant roadside concrete planter box bursting with magenta-pink bougainvillea flowers!
+export function createFlowerPlanterMesh() {
+  const g = new THREE.Group();
+  const box = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.62, 1.15), propPlanterMat);
+  box.position.y = 0.31;
+  box.castShadow = true;
+  g.add(box);
+  const rim = new THREE.Mesh(new THREE.BoxGeometry(3.34, 0.10, 1.28), propConcreteMat);
+  rim.position.y = 0.62;
+  g.add(rim);
+  [[-0.9, 0.98, 0, 0.62], [0, 1.12, 0.05, 0.72], [0.9, 0.96, -0.04, 0.64]].forEach(([fx, fy, fz, r]) => {
+    const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), propFlowerMat);
+    bush.position.set(fx, fy, fz);
+    bush.scale.set(1.1, 0.85, 0.88);
+    g.add(bush);
+  });
+  return g;
+}
+
+// Cozy 1-story pitched-roof neighborhood home (terracotta tiles, wooden door & shuttered windows!)
+export function createNeighborhoodHomeMesh(variant = 0) {
+  const g = new THREE.Group();
+  const w = 13.5;
+  const d = 10.2;
+  const h = 5.4;
+  const fMat = propHomeFrontMats[variant % propHomeFrontMats.length];
+  const wMat = propHomeWallMats[variant % propHomeWallMats.length];
+  const rMat = propRoofMats[variant % propRoofMats.length];
+
+  const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [wMat, wMat, wMat, wMat, fMat, wMat]);
+  box.position.y = h / 2;
+  box.castShadow = true;
+  box.receiveShadow = true;
+  g.add(box);
+
+  // Sloped double-pitched terracotta tiled roof with overhanging eaves
+  const slopeGeo = new THREE.BoxGeometry(w + 1.4, 0.36, d * 0.64);
+  const frontRoof = new THREE.Mesh(slopeGeo, rMat);
+  frontRoof.position.set(0, h + 1.45, d * 0.25);
+  frontRoof.rotation.x = 0.44;
+  frontRoof.castShadow = true;
+  g.add(frontRoof);
+  const backRoof = new THREE.Mesh(slopeGeo, rMat);
+  backRoof.position.set(0, h + 1.45, -d * 0.25);
+  backRoof.rotation.x = -0.44;
+  g.add(backRoof);
+  const ridge = new THREE.Mesh(new THREE.BoxGeometry(w + 1.5, 0.28, 0.42), rMat);
+  ridge.position.y = h + 2.75;
+  g.add(ridge);
+  // Solid gable end walls closing the pitched roof cleanly
+  const gableShape = new THREE.Shape();
+  gableShape.moveTo(-d * 0.5, 0);
+  gableShape.lineTo(d * 0.5, 0);
+  gableShape.lineTo(0, 2.7);
+  gableShape.closePath();
+  const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: 0.4, bevelEnabled: false });
+  gableGeo.rotateY(Math.PI * 0.5);
+  [-w / 2, w / 2 - 0.4].forEach((gx) => {
+    const gm = new THREE.Mesh(gableGeo, wMat);
+    gm.position.set(gx, h, 0);
+    g.add(gm);
+  });
+  const stoop = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.28, 1.5), propConcreteMat);
+  stoop.position.set(0, 0.14, d / 2 + 0.72);
+  g.add(stoop);
+  return g;
+}
+
+// Open-front Mumbai Udupi / Vada-Pav / Chai eatery with striped awning & wooden benches!
+export function createRoadsideEateryMesh(variant = 0) {
+  const g = new THREE.Group();
+  const w = 12.6;
+  const d = 8.4;
+  const wallMat = propHomeWallMats[variant % propHomeWallMats.length];
+  const rMat = propRoofMats[1]; // Warm bright terracotta roof
+
+  // Back & side walls (open front dining porch!)
+  const back = new THREE.Mesh(new THREE.BoxGeometry(w, 4.4, d * 0.58), wallMat);
+  back.position.set(0, 2.2, -d * 0.21);
+  back.castShadow = true;
+  g.add(back);
+  // Porch slab
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 0.24, d + 0.6), propConcreteMat);
+  slab.position.set(0, 0.12, 0);
+  slab.receiveShadow = true;
+  g.add(slab);
+  // Wooden front support posts
+  [-w / 2 + 0.35, w / 2 - 0.35].forEach((px) => {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 4.0, 6), propWoodMat);
+    p.position.set(px, 2.0, d / 2 - 0.25);
+    g.add(p);
+  });
+  // Sloped bright terracotta front roof
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 1.2, 0.34, d + 1.6), rMat);
+  roof.position.set(0, 4.85, 0.35);
+  roof.rotation.x = 0.26;
+  roof.castShadow = true;
+  g.add(roof);
+  // Bold signboard fascia + green-yellow striped awning overhang!
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(w - 0.8, 1.15, 0.24), propEaterySigns[variant % propEaterySigns.length]);
+  sign.position.set(0, 4.05, d / 2 + 0.15);
+  g.add(sign);
+  const awning = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.2, 1.25), propAwningMat);
+  awning.position.set(0, 3.15, d / 2 + 0.55);
+  awning.rotation.x = -0.35;
+  g.add(awning);
+  // Wooden dining bench + snack counter inside open porch
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.1, 1.3), propWoodMat);
+  counter.position.set(-2.6, 0.65, 1.4);
+  g.add(counter);
+  const table = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.12, 1.3), propWoodMat);
+  table.position.set(2.8, 0.92, 1.6);
+  g.add(table);
+  const bench = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.12, 0.55), propWoodMat);
+  bench.position.set(2.8, 0.50, 2.55);
+  g.add(bench);
+  // Potted plant beside eatery
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.24, 0.55, 8), propRoofMats[1]);
+  pot.position.set(-w / 2 + 0.6, 0.28, d / 2 + 0.65);
+  g.add(pot);
+  const plant = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55, 0), propCanopyLight);
+  plant.position.set(-w / 2 + 0.6, 0.95, d / 2 + 0.65);
+  g.add(plant);
+  return g;
+}
+
+// Weathered 2-story Mumbai Workshop / Auto Garage shophouse
+export function createWorkshopShophouseMesh(variant = 0) {
+  const g = new THREE.Group();
+  const w = 13.0;
+  const d = 10.6;
+  const fMat = propWorkshopFrontMats[variant % propWorkshopFrontMats.length];
+  const sideMat = new THREE.MeshStandardMaterial({ color: 0x627380, roughness: 0.9 });
+  const rMat = propRoofMats[2];
+
+  const base = new THREE.Mesh(new THREE.BoxGeometry(w, 4.8, d), [sideMat, sideMat, sideMat, sideMat, fMat, sideMat]);
+  base.position.y = 2.4;
+  base.castShadow = true;
+  g.add(base);
+  const upper = new THREE.Mesh(new THREE.BoxGeometry(w, 4.2, d - 0.6), propHomeFrontMats[1]);
+  upper.position.set(0, 6.9, -0.3);
+  upper.castShadow = true;
+  g.add(upper);
+  const balcony = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 0.3, 1.4), propConcreteMat);
+  balcony.position.set(0, 4.85, d / 2 + 0.3);
+  g.add(balcony);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 1.0, 0.38, d + 0.8), rMat);
+  roof.position.set(0, 9.2, 0);
+  roof.rotation.x = 0.16;
+  g.add(roof);
+  return g;
 }
 
 export function createElectricPole() {

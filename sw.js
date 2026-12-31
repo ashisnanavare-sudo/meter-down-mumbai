@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mumbai-auto-driver-3d-v12';
+const CACHE_NAME = 'mumbai-auto-driver-3d-v14';
 const ASSETS = [
   './',
   './index.html',

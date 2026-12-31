@@ -47,17 +47,26 @@ A connected **5×5 arterial road grid** with chunk-based two-tier LOD streaming 
 - **Diverse Traffic Pack:** Mumbai Kaali-Peeli taxi (`TAXI` roof beacon, chrome grille/bumpers, 4 wheels), modern hatchback/sedan, Tata Ace delivery van, Eicher mini goods truck (6 wheels + chrome bullbar), sculpted traffic auto-rickshaws (3 wheels), commuter motorcycles, and delivery scooters with cargo box.
 - **Dynamic Animations:** Rotating wheels (`userData.wheels`) and reactive brake lights (`userData.brakeMat`) on all moving traffic vehicles when slowing down or stopped at red signals/behind traffic.
 
+### Sunny Neighborhood Streetscape, Homes & Foliage (v3.1.0 Upgrade)
+- **Bright Daylight Road & Curbs (`js/textures.js`):** Cleaner medium-slate asphalt (`#40454b`) with fine grain and subtle branching hairline cracks, bright yellow curb-edge stripes, crisp dashed white lane lines, **high-contrast alternating black-and-white concrete curbs**, and warm light-grey tiled sidewalks.
+- **Pitched-Roof Homes, Eateries & Workshops (`js/models.js`, `js/world.js`):** Street-facing low-rise frontages lining every city block right in front of the taller Mumbai apartment towers:
+  - **Neighborhood cottages/homes** with sloped terracotta-tiled roofs, closed gable ends, carved wooden double doors with brass handles, shuttered windows, and concrete stoops.
+  - **Open-front eateries** (`UDUPI HOTEL`, `VADA PAV & CHAI`, `SHREE BAKERY`) with sloped terracotta roofs, **green-and-yellow striped awnings**, wooden dining benches/counters, and potted plants.
+  - **2-story weathered workshops** (`AUTO WORKSHOP`, `TYRE & PUNCTURE`) with half-rolled metal shutters, upper balcony, and pitched roof.
+- **Lush Foliage & Heritage Lamps:** Textured bark spreading sunlit avenue trees, ringed-trunk curved coconut palms, **heritage dark-green & gold lantern lamp posts**, and **concrete planter boxes bursting with pink bougainvillea flowers** lining the curbs.
+- **Bright Morning Default & Sky (`js/save.js`, `js/game.js`):** New games start at **09:30 AM** (`timeOfDay: 9.5`) under a crisp blue sky (`#4f8ed6 → #eef5fb`) with multi-puff white cumulus clouds and warm crisp daylight sunlight.
+
 ### Graphics, Languages, Controls & Offline PWA / APK
 - **Graphics Presets:** Strictly **`LOW`** and **`MEDIUM`** with automatic FPS monitoring and dynamic resolution scaling (optional `Show FPS` HUD toggle). `LOW` disables bump maps and secondary chunk detail groups (`detailGroups`) for smoother lower-end Android frame rates; `MEDIUM` enables full bump maps, rooftop details, overhead wires, soft shadows, and puddle reflections.
 - **Languages:** English (`en`), Marathi (`mr`), and Hindi (`hi`) via `js/i18n.js`.
 - **Weather & Day/Night:** Sunny, Cloudy, and Monsoon Rain (wet road roughness, raindrops, wiper animation, streetlights, dynamic headlights) plus toggleable Day/Night cycle.
 - **Mobile Landscape Controls:** Multi-touch pointer tracking (`pointerId` sets), adjustable layout (`Compact`, `Standard`, `Wide`), `safe-area-inset` margins, desktop keyboard fallback (`WASD`/Arrows, `Space`, `H`, `C`, `E`, `Q`/`Z`, `L`, `P`/`Esc`).
 - **Versioned Save System (`v2`):** Safe migration from `mumbai_auto_driver_3d_save_v1` → `mumbai_auto_driver_3d_save_v2`, clamping/validation, corruption recovery, `CONTINUE / PLAY`, `NEW GAME`, and two-tap `RESET SAVE` confirmation.
-- **Offline Support:** Bundled local `vendor/three.module.js`, network-first `sw.js` (`v12`) with offline cache fallback, and signed landscape fullscreen Android APK (`mumbai-auto-driver-3d.apk`, **v3.0.0**, `versionCode="4"`) with embedded loopback HTTP server and hardware Back-button integration (`window.__handleAndroidBack`).
+- **Offline Support:** Bundled local `vendor/three.module.js`, network-first `sw.js` (`v14`) with offline cache fallback, and signed landscape fullscreen Android APK (`mumbai-auto-driver-3d.apk`, **v3.1.0**, `versionCode="5"`) with embedded loopback HTTP server and hardware Back-button integration (`window.__handleAndroidBack`).
 
 ## Links
 - **Live Web / PWA:** https://ashisnanavare-sudo.github.io/meter-down-mumbai/
-- **Direct Android APK (v3.0.0):** https://ashisnanavare-sudo.github.io/meter-down-mumbai/mumbai-auto-driver-3d.apk
+- **Direct Android APK (v3.1.0):** https://ashisnanavare-sudo.github.io/meter-down-mumbai/mumbai-auto-driver-3d.apk
 - **GitHub Repository:** https://github.com/ashisnanavare-sudo/meter-down-mumbai
 
 ## Android APK Build & Install

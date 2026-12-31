@@ -40,6 +40,10 @@ import {
   createRoadBarricadeMesh,
   createParkedBikeMesh,
   createVendorCartMesh,
+  createFlowerPlanterMesh,
+  createNeighborhoodHomeMesh,
+  createRoadsideEateryMesh,
+  createWorkshopShophouseMesh,
 } from './models.js';
 
 export class MumbaiWorld {
@@ -426,40 +430,92 @@ export class MumbaiWorld {
           chunk.detailGroup.add(im);
         }
 
-        // Lively Sidewalks: Shade Trees, Curved Palms, Streetlamps, Electric Poles + Overhead Wires!
+        // Lush Sunlit Avenue Sidewalks: Spreading Trees, Ringed Palms, Heritage Lantern Lamps & Pink Bougainvillea Planters!
         const polePts = [];
-        for (let i = -114; i <= 114; i += 57) {
+        for (let i = -114; i <= 114; i += 38) {
           const edge = [
-            [bx + i, bz - hSpan + 3.2, 0],
-            [bx + i, bz + hSpan - 3.2, Math.PI],
-            [bx - hSpan + 3.2, bz + i, Math.PI * 0.5],
-            [bx + hSpan - 3.2, bz + i, -Math.PI * 0.5],
+            [bx + i, bz - hSpan + 2.4, Math.PI, 0, 1],
+            [bx + i, bz + hSpan - 2.4, 0, 0, -1],
+            [bx - hSpan + 2.4, bz + i, -Math.PI * 0.5, 1, 0],
+            [bx + hSpan - 2.4, bz + i, Math.PI * 0.5, -1, 0],
           ];
-          edge.forEach(([px, pz, rot], ei) => {
-            const roll = (Math.abs(i) + ei * 17 + gx * 7 + gz * 3) % 10;
-            if (roll < 2) {
-              const p = createPalmTree(0.95 + Math.random() * 0.25);
-              p.position.set(px, 0, pz);
-              chunk.highGroup.add(p);
-            } else if (roll < 5) {
-              const tree = createShadeTree(0.9 + Math.random() * 0.35);
-              tree.position.set(px, 0, pz);
-              chunk.highGroup.add(tree);
-            } else if (roll < 8) {
+          edge.forEach(([px, pz, rot, inX, inZ], ei) => {
+            if (FUEL_STATIONS.some((f) => Math.hypot(px - f.x, pz - f.z) < 28)) return;
+            if (GARAGE_SPOTS.some((g) => Math.hypot(px - g.x, pz - g.z) < 28)) return;
+            if (AUTO_STANDS.some((s) => Math.hypot(px - s.x, pz - s.z) < 24)) return;
+
+            const slot = Math.abs(Math.round((i + 114) / 38));
+            if (slot % 2 === 0) {
+              // Alternating tall sunlit shade tree & ringed coconut palm right beside crisp B&W curb
+              if ((slot + ei + gx + gz) % 3 === 0) {
+                const p = createPalmTree(0.95 + (slot % 2) * 0.14);
+                p.position.set(px, 0, pz);
+                chunk.highGroup.add(p);
+              } else {
+                const tree = createShadeTree(0.95 + ((ei + gx) % 3) * 0.12);
+                tree.position.set(px, 0, pz);
+                chunk.highGroup.add(tree);
+              }
+            } else {
+              // Heritage dark-green & gold lantern lamp
               const lamp = createStreetLamp();
               lamp.group.position.set(px, 0, pz);
-              lamp.group.rotation.y = rot;
               chunk.highGroup.add(lamp.group);
               this.streetLamps.push(lamp);
-            } else {
-              const ep = createElectricPole();
-              ep.position.set(px, 0, pz);
-              ep.rotation.y = rot;
-              chunk.detailGroup.add(ep);
-              polePts.push(new THREE.Vector3(px, 7.5, pz));
+            }
+
+            // Vibrant pink bougainvillea flower planter box tucked neatly along curb between trees & lamps!
+            const fpx = px + (inZ !== 0 ? 11 : 0);
+            const fpz = pz + (inX !== 0 ? 11 : 0);
+            if (Math.abs(fpx - bx) < hSpan - 12 && Math.abs(fpz - bz) < hSpan - 12) {
+              const planter = createFlowerPlanterMesh();
+              planter.position.set(fpx, 0, fpz);
+              if (inX !== 0) planter.rotation.y = Math.PI * 0.5;
+              chunk.highGroup.add(planter);
             }
           });
         }
+
+        // Cozy Street-Front Row: Pitched-Roof Homes, Open-Front Udupi/Chai Eateries & Weathered Workshops!
+        let sfIdx = 0;
+        for (let i = -96; i <= 96; i += 32) {
+          const fronts = [
+            [bx + i, bz - hSpan + 13.5, Math.PI],          // North sidewalk facing -Z
+            [bx + i, bz + hSpan - 13.5, 0],                // South sidewalk facing +Z
+            [bx - hSpan + 13.5, bz + i, -Math.PI * 0.5],   // West sidewalk facing -X
+            [bx + hSpan - 13.5, bz + i, Math.PI * 0.5],    // East sidewalk facing +X
+          ];
+          fronts.forEach(([fx, fz, rot]) => {
+            sfIdx++;
+            if (FUEL_STATIONS.some((f) => Math.hypot(fx - f.x, fz - f.z) < 36)) return;
+            if (GARAGE_SPOTS.some((g) => Math.hypot(fx - g.x, fz - g.z) < 36)) return;
+            if (AUTO_STANDS.some((s) => Math.hypot(fx - s.x, fz - s.z) < 32)) return;
+
+            const kind = (sfIdx + gx + gz) % 4;
+            let bldg;
+            if (kind === 0 || kind === 2) bldg = createNeighborhoodHomeMesh(sfIdx + gx);
+            else if (kind === 1) bldg = createRoadsideEateryMesh(sfIdx + gz);
+            else bldg = createWorkshopShophouseMesh(sfIdx);
+
+            bldg.position.set(fx, 0, fz);
+            bldg.rotation.y = rot;
+            chunk.highGroup.add(bldg);
+
+            // Solid collision box keeping auto out of street-front homes & eateries
+            const isEW = Math.abs(Math.sin(rot)) > 0.5;
+            const hx = isEW ? 5.4 : 7.0;
+            const hz = isEW ? 7.0 : 5.4;
+            this.colliders.push({ minX: fx - hx, maxX: fx + hx, minZ: fz - hz, maxZ: fz + hz });
+          });
+        }
+
+        // Occasional electric utility poles along block perimeter
+        [[-hSpan + 5, -60], [hSpan - 5, 60]].forEach(([ox, oz]) => {
+          const ep = createElectricPole();
+          ep.position.set(bx + ox, 0, bz + oz);
+          chunk.detailGroup.add(ep);
+          polePts.push(new THREE.Vector3(bx + ox, 7.5, bz + oz));
+        });
 
         // Lightweight overhead utility wire segments (1 single LineSegments draw call!)
         if (polePts.length >= 2) {

@@ -1161,56 +1161,55 @@ export class MumbaiAutoGame {
         g.addColorStop(0.58, '#171f36');
         g.addColorStop(1, '#362d32');
         cloudColor = 'rgba(90,98,125,0.12)';
-      } else if (dayFactor < 0.58) {
+      } else if (dayFactor < 0.50) {
         // Golden hour / Sunset over Arabian Sea
-        g.addColorStop(0, '#2c4a75');
-        g.addColorStop(0.50, '#be7a5c');
-        g.addColorStop(0.84, '#ebbc83');
-        g.addColorStop(1, '#f4d9ad');
-        cloudColor = 'rgba(255,220,175,0.28)';
+        g.addColorStop(0, '#3a6294');
+        g.addColorStop(0.50, '#ca8b6c');
+        g.addColorStop(0.84, '#f0c892');
+        g.addColorStop(1, '#f7e3be');
+        cloudColor = 'rgba(255,232,196,0.38)';
       } else {
-        // Natural warm Mumbai daylight (no bright neon cyan!)
-        g.addColorStop(0, '#3a6ea5');
-        g.addColorStop(0.48, '#8ab0d0');
-        g.addColorStop(0.82, '#cad5de');
-        g.addColorStop(1, '#e3d8c7');
-        cloudColor = 'rgba(255,252,246,0.32)';
+        // Fresh crisp sunny sky blue matching reference look!
+        g.addColorStop(0, '#4f8ed6');
+        g.addColorStop(0.45, '#8abfed');
+        g.addColorStop(0.78, '#c6e0f7');
+        g.addColorStop(1, '#eef5fb');
+        cloudColor = 'rgba(255,255,255,0.68)';
       }
       sc.fillStyle = g;
       sc.fillRect(0, 0, sw, sh);
 
-      // Soft wispy horizon clouds for sky depth
+      // Soft puffy cumulus cloud clusters for bright cheerful sky depth
       sc.fillStyle = cloudColor;
-      for (let i = 0; i < 12; i++) {
-        const cx = ((i * 53 + 17) % sw);
-        const cy = 22 + ((i * 19) % 52);
-        const rx = 24 + (i % 4) * 14;
-        const ry = 5 + (i % 3) * 3.5;
-        sc.beginPath();
-        sc.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-        sc.fill();
+      for (let i = 0; i < 10; i++) {
+        const cx = ((i * 58 + 14) % sw);
+        const cy = 24 + ((i * 17) % 44);
+        const rx = 20 + (i % 4) * 10;
+        const ry = 7 + (i % 3) * 3.5;
+        sc.beginPath(); sc.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); sc.fill();
+        sc.beginPath(); sc.ellipse(cx - rx * 0.45, cy + 2, rx * 0.65, ry * 0.78, 0, 0, Math.PI * 2); sc.fill();
+        sc.beginPath(); sc.ellipse(cx + rx * 0.48, cy + 3, rx * 0.60, ry * 0.72, 0, 0, Math.PI * 2); sc.fill();
       }
       this.skyTex.needsUpdate = true;
-      this.updateEnvFromSky(dayFactor > 0.3 ? 0x5c5b58 : 0x262426);
+      this.updateEnvFromSky(dayFactor > 0.3 ? 0x6f6e68 : 0x262426);
     }
 
-    const weatherDim = isMonsoon ? 0.50 : isCloudy ? 0.74 : 1.0;
-    this.sun.intensity = (0.34 + dayFactor * 1.48) * weatherDim;
-    this.hemi.intensity = (0.38 + dayFactor * 0.68) * weatherDim;
-    // Dynamic sun tint: cool silver at night, golden amber at sunset, warm crisp daylight at noon
+    const weatherDim = isMonsoon ? 0.50 : isCloudy ? 0.78 : 1.0;
+    this.sun.intensity = (0.36 + dayFactor * 1.92) * weatherDim;
+    this.hemi.intensity = (0.42 + dayFactor * 0.86) * weatherDim;
     this.sun.color.setHex(
       isMonsoon ? 0xb8c8d8 :
       dayFactor < 0.25 ? 0x8ea4d2 :
-      dayFactor < 0.58 ? 0xffc682 : 0xffe8c2
+      dayFactor < 0.50 ? 0xffcc8a : 0xfff4d9
     );
-    this.renderer.toneMappingExposure = isMonsoon ? 1.02 : dayFactor < 0.25 ? 1.12 : 1.06;
+    this.renderer.toneMappingExposure = isMonsoon ? 1.02 : dayFactor < 0.25 ? 1.12 : 1.12;
     this.scene.fog.color.setHex(
       isMonsoon ? (dayFactor > 0.3 ? 0x5a6875 : 0x222732) :
-      isCloudy ? (dayFactor > 0.3 ? 0xb7c0c8 : 0x28303f) :
+      isCloudy ? (dayFactor > 0.3 ? 0xc2ccd4 : 0x28303f) :
       dayFactor < 0.25 ? 0x1e1f2d :
-      dayFactor < 0.58 ? 0xdeb992 : 0xd6cfc2
+      dayFactor < 0.50 ? 0xe6c8a4 : 0xdde9f4
     );
-    this.scene.fog.density = isMonsoon ? 0.0044 : isCloudy ? 0.0026 : 0.00145;
+    this.scene.fog.density = isMonsoon ? 0.0044 : isCloudy ? 0.0024 : 0.00115;
 
     this.world.setWetness(isMonsoon ? 1 : 0);
     this.world.setNightFactor(isMonsoon ? Math.max(0.5, nightFactor) : nightFactor);

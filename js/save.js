@@ -63,7 +63,7 @@ export function createDefaultSave() {
       ambientVol: 0.65,
       dayCycle: true,
       weather: 'sunny', // 'sunny' | 'cloudy' | 'monsoon'
-      timeOfDay: 15.5,
+      timeOfDay: 9.5,
       steerSensitivity: 1.0, // 0.6 .. 1.6
       camSmoothness: 1.0, // 0.5 .. 1.6
       controlLayout: 'standard', // 'compact' | 'standard' | 'wide'
