@@ -15,6 +15,9 @@ import {
   PASSENGER_NAMES,
   PASSENGER_SHIRTS,
   GRAPHICS_PRESETS,
+  detectDefaultGraphics,
+  RACE_CIRCUITS,
+  AI_RACING_DIFFICULTY,
 } from './data.js';
 import { loadSave, persistSave, resetSaveData, hasSavedGame } from './save.js';
 import { t, LANGUAGES } from './i18n.js';
@@ -31,6 +34,7 @@ import {
 } from './vehicles.js';
 import { createPedestrianMesh } from './models.js';
 import { MumbaiWorld } from './world.js';
+import { RacingManager, CHAMPIONSHIP_ORDER } from './racing.js';
 
 export class MumbaiAutoGame {
   constructor() {
@@ -42,7 +46,15 @@ export class MumbaiAutoGame {
       ambientVol: this.save.settings.ambientVol,
     });
 
-    this.mode = 'menu'; // menu | roaming | mission | garage | paused
+    this.mode = 'menu'; // menu | roaming | mission | racing | garage | paused
+    this.resumeMode = 'roaming';
+    this.savedOpenWorldPos = null;
+    this.raceConfig = {
+      raceMode: 'quick',
+      circuitId: RACE_CIRCUITS[0].id,
+      difficulty: this.save.racing?.difficulty || 'normal',
+      aiCount: 4,
+    };
     this.camMode = 0; // 0 = close chase, 1 = wide chase, 2 = interior cockpit
     this.garageOrbit = 0.6;
     this.elapsed = 0;
@@ -104,6 +116,7 @@ export class MumbaiAutoGame {
     this.initRain();
     this.initTraffic();
     this.initPedestrians();
+    this.racing = new RacingManager(this.scene, this.sound, this.save);
     this.generateMissionBoard();
     this.applyGraphics(this.save.settings.graphics);
     this.applyControlLayout(this.save.settings.controlLayout);
@@ -112,6 +125,7 @@ export class MumbaiAutoGame {
     this.bindInputs();
     this.updateGaragePreviewUI();
     this.renderMissionsUI();
+    this.renderRacingSetupUI();
     this.updateHUD();
 
     // Android hardware Back-button bridge
@@ -127,7 +141,7 @@ export class MumbaiAutoGame {
   }
 
   handleBackButton() {
-    const openSubModals = ['missions-menu', 'city-map-menu', 'settings-menu'];
+    const openSubModals = ['missions-menu', 'city-map-menu', 'settings-menu', 'racing-menu'];
     for (const id of openSubModals) {
       const el = document.getElementById(id);
       if (el && !el.classList.contains('hidden')) {
@@ -135,16 +149,22 @@ export class MumbaiAutoGame {
         return true;
       }
     }
+    const resEl = document.getElementById('race-results-menu');
+    if (resEl && !resEl.classList.contains('hidden')) {
+      this.exitRacingToMenu();
+      return true;
+    }
     if (this.mode === 'garage') {
       this.setMode(this.activeMission ? 'mission' : 'roaming');
       return true;
     }
-    if (this.mode === 'roaming' || this.mode === 'mission') {
+    if (this.mode === 'roaming' || this.mode === 'mission' || this.mode === 'racing') {
+      this.resumeMode = this.mode;
       this.setMode('paused');
       return true;
     }
     if (this.mode === 'paused') {
-      this.setMode(this.activeMission ? 'mission' : 'roaming');
+      this.setMode(this.resumeMode || (this.activeMission ? 'mission' : 'roaming'));
       return true;
     }
     return false; // Let Android exit from main menu
@@ -374,9 +394,9 @@ export class MumbaiAutoGame {
     }
   }
 
-  // Strictly LOW and MEDIUM presets + traffic density cap
+  // Three balanced graphics presets: LOW, MEDIUM, and HIGH + device recommendation
   applyGraphics(level) {
-    const safeLevel = level === 'LOW' ? 'LOW' : 'MEDIUM';
+    const safeLevel = ['LOW', 'MEDIUM', 'HIGH'].includes(level) ? level : 'MEDIUM';
     const preset = GRAPHICS_PRESETS[safeLevel];
     this.save.settings.graphics = safeLevel;
     this.dynamicScale = 1.0;
@@ -396,10 +416,20 @@ export class MumbaiAutoGame {
     this.pedestrians.forEach((p, idx) => { p.mesh.visible = idx < preset.pedCount; });
     this.rainGeo.setDrawRange(0, Math.min(this.rainCount, preset.rainCount));
     this.updateEnvFromSky();
+
+    const recEl = document.getElementById('gfx-recommended');
+    if (recEl) {
+      const rec = detectDefaultGraphics();
+      recEl.textContent = `${this.tr('recommended')}: ${rec}`;
+    }
     persistSave(this.save);
   }
 
   applyTrafficDensity() {
+    if (this.mode === 'racing') {
+      this.trafficPool.forEach((v) => { v.mesh.visible = false; });
+      return;
+    }
     const preset = GRAPHICS_PRESETS[this.save.settings.graphics] || GRAPHICS_PRESETS.MEDIUM;
     const cap = this.save.settings.trafficDensity === 'low'
       ? Math.max(10, Math.round(preset.trafficCount * 0.55))
@@ -424,7 +454,10 @@ export class MumbaiAutoGame {
     document.querySelectorAll('[data-lang]').forEach((b) => {
       b.classList.toggle('active', b.dataset.lang === this.save.settings.language);
     });
+    const recEl = document.getElementById('gfx-recommended');
+    if (recEl) recEl.textContent = `${this.tr('recommended')}: ${detectDefaultGraphics()}`;
     this.renderMissionsUI();
+    this.renderRacingSetupUI();
     this.updateGaragePreviewUI();
   }
 
@@ -572,27 +605,208 @@ export class MumbaiAutoGame {
     document.querySelectorAll('.overlay-panel').forEach((el) => el.classList.add('hidden'));
     const hud = document.getElementById('hud');
     const controls = document.getElementById('touch-controls');
+    const raceHud = document.getElementById('race-hud');
+    const raceCd = document.getElementById('race-countdown');
 
     if (newMode === 'menu') {
       document.getElementById('main-menu').classList.remove('hidden');
       hud.classList.add('hidden');
       controls.classList.add('hidden');
+      if (raceHud) raceHud.classList.add('hidden');
+      if (raceCd) raceCd.classList.add('hidden');
       this.sound.stopMusic();
     } else if (newMode === 'paused') {
       document.getElementById('pause-menu').classList.remove('hidden');
       hud.classList.remove('hidden');
       controls.classList.add('hidden');
+      if (raceCd) raceCd.classList.add('hidden');
     } else if (newMode === 'garage') {
       document.getElementById('garage-menu').classList.remove('hidden');
       hud.classList.add('hidden');
       controls.classList.add('hidden');
+      if (raceHud) raceHud.classList.add('hidden');
+      if (raceCd) raceCd.classList.add('hidden');
       this.updateGaragePreviewUI();
+    } else if (newMode === 'racing') {
+      hud.classList.remove('hidden');
+      controls.classList.remove('hidden');
+      if (raceHud) raceHud.classList.remove('hidden');
+      this.applyTrafficDensity();
+      this.sound.init();
+      this.sound.startMusic();
     } else {
       hud.classList.remove('hidden');
       controls.classList.remove('hidden');
+      if (raceHud) raceHud.classList.add('hidden');
+      if (raceCd) raceCd.classList.add('hidden');
+      this.applyTrafficDensity();
       this.sound.init();
       this.sound.startMusic();
     }
+  }
+
+  fmtTime(sec) {
+    const s = Math.max(0, Number(sec) || 0);
+    const m = Math.floor(s / 60);
+    const r = (s % 60).toFixed(1).padStart(4, '0');
+    return `${m}:${r}`;
+  }
+
+  renderRacingSetupUI() {
+    const wrap = document.getElementById('race-circuits-list');
+    const champBadge = document.getElementById('race-champ-status');
+    const aiRow = document.getElementById('race-ai-row');
+    if (aiRow) {
+      const showAi = this.raceConfig.raceMode === 'quick' || this.raceConfig.raceMode === 'championship';
+      aiRow.classList.toggle('hidden', !showAi);
+    }
+
+    document.querySelectorAll('[data-rmode]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.rmode === this.raceConfig.raceMode);
+    });
+    document.querySelectorAll('[data-rdiff]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.rdiff === this.raceConfig.difficulty);
+    });
+    document.querySelectorAll('[data-rai]').forEach((b) => {
+      b.classList.toggle('active', Number(b.dataset.rai) === this.raceConfig.aiCount);
+    });
+
+    if (champBadge && this.save.racing) {
+      const ch = this.save.racing.championship;
+      const unlocked = ch.unlockedRewards.includes('champ_gold') ? ' · 🏆' : '';
+      champBadge.textContent = `${this.tr('winsLabel')}: ${this.save.racing.wins} · ${this.tr('champPoints')}: ${ch.points}${unlocked}`;
+    }
+
+    if (!wrap) return;
+    if (this.raceConfig.raceMode === 'championship') {
+      const ch = this.save.racing.championship;
+      wrap.innerHTML = CHAMPIONSHIP_ORDER.map((cid, idx) => {
+        const c = RACE_CIRCUITS.find((x) => x.id === cid) || RACE_CIRCUITS[0];
+        const status = idx < ch.round && ch.active ? 'DONE' : idx === ch.round ? 'NEXT' : 'UPCOMING';
+        const best = this.save.racing.bestTimes[cid];
+        return `
+          <div class="mission-card ${idx === ch.round ? 'champ-next' : ''}">
+            <div>
+              <div class="m-title">Round ${idx + 1}: ${c.name} <span class="type-tag">${status}</span></div>
+              <div class="m-sub">${c.desc} · ${c.laps} Laps${best ? ` · PB ${this.fmtTime(best)}` : ''}</div>
+            </div>
+          </div>`;
+      }).join('');
+      return;
+    }
+
+    wrap.innerHTML = RACE_CIRCUITS.map((c) => {
+      const best = this.save.racing.bestTimes[c.id];
+      const active = c.id === this.raceConfig.circuitId;
+      return `
+        <div class="mission-card ${active ? 'circuit-active' : ''}">
+          <div>
+            <div class="m-title">${c.name} <span class="type-tag">${this.raceConfig.raceMode === 'time_trial' ? '1 LAP' : `${c.laps} LAPS`}</span></div>
+            <div class="m-sub">${c.desc} · Reward ₹${c.rewardBase}${best ? ` · PB ${this.fmtTime(best)}` : ''}</div>
+          </div>
+          <button class="btn-small ${active ? 'gold' : ''}" data-rcirc="${c.id}">${active ? '✓' : 'SELECT'}</button>
+        </div>`;
+    }).join('');
+
+    wrap.querySelectorAll('[data-rcirc]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.raceConfig.circuitId = btn.dataset.rcirc;
+        this.renderRacingSetupUI();
+      });
+    });
+  }
+
+  startSelectedRace() {
+    this.sound.init();
+    if (!this.savedOpenWorldPos) {
+      this.savedOpenWorldPos = {
+        x: this.autoState.x,
+        z: this.autoState.z,
+        yaw: this.autoState.yaw,
+        fuel: this.autoState.fuel,
+        health: this.autoState.health,
+        wasMission: Boolean(this.activeMission),
+      };
+    }
+    this.waitingPaxMesh.visible = false;
+    this.destBeacon.group.visible = false;
+    this.playerAuto.passengerGroup.visible = false;
+    this.racing.startRace({
+      raceMode: this.raceConfig.raceMode,
+      circuitId: this.raceConfig.circuitId,
+      difficulty: this.raceConfig.difficulty,
+      aiCount: this.raceConfig.aiCount,
+      autoState: this.autoState,
+    });
+    const preset = GRAPHICS_PRESETS[this.save.settings.graphics] || GRAPHICS_PRESETS.MEDIUM;
+    this.world.updateStreaming(this.autoState.x, this.autoState.z, preset.viewDistance, preset.midLodDistance);
+    this.setMode('racing');
+    this.updateHUD();
+  }
+
+  restartActiveRace() {
+    if (!this.racing.active) return;
+    this.startSelectedRace();
+  }
+
+  exitRacingToMenu(toOpenWorld = false) {
+    this.racing.stop();
+    const resEl = document.getElementById('race-results-menu');
+    if (resEl) resEl.classList.add('hidden');
+    if (this.savedOpenWorldPos) {
+      this.autoState.x = this.savedOpenWorldPos.x;
+      this.autoState.z = this.savedOpenWorldPos.z;
+      this.autoState.yaw = this.savedOpenWorldPos.yaw;
+      this.autoState.speed = 0;
+      this.savedOpenWorldPos = null;
+    }
+    if (this.activeMission) {
+      const m = this.activeMission;
+      const target = m.phase === 'pickup' ? m.from : m.to;
+      this.destBeacon.group.position.set(target.x, 0, target.z);
+      this.destBeacon.group.visible = true;
+      if (m.phase === 'pickup') this.waitingPaxMesh.visible = true;
+      else this.playerAuto.passengerGroup.visible = true;
+    }
+    persistSave(this.save);
+    this.setMode(toOpenWorld ? (this.activeMission ? 'mission' : 'roaming') : 'menu');
+    this.renderRacingSetupUI();
+    this.updateHUD();
+  }
+
+  showRaceResults(res) {
+    if (!res) return;
+    persistSave(this.save);
+    const modal = document.getElementById('race-results-menu');
+    const titleEl = document.getElementById('race-res-title');
+    const subEl = document.getElementById('race-res-sub');
+    const statsEl = document.getElementById('race-res-stats');
+    const boardEl = document.getElementById('race-res-standings');
+    const nextBtn = document.getElementById('btn-race-next');
+    if (!modal || !statsEl) return;
+
+    titleEl.textContent = res.failedTime ? 'TIME UP!' : res.won ? '🏆 RACE WINNER!' : `FINISHED #${res.position}`;
+    subEl.textContent = `${res.circuitName} · ${res.raceMode.replace('_', ' ').toUpperCase()}`;
+
+    statsEl.innerHTML = `
+      <div class="econ-cell"><span>Position</span><strong>#${res.position}/${res.totalRacers}</strong></div>
+      <div class="econ-cell"><span>Time</span><strong>${this.fmtTime(res.elapsed)}</strong></div>
+      <div class="econ-cell"><span>Best Time</span><strong>${res.bestTime ? this.fmtTime(res.bestTime) : '—'}${res.isNewBest ? ' ★' : ''}</strong></div>
+      <div class="econ-cell"><span>Reward</span><strong>+₹${res.reward}</strong></div>
+    `;
+
+    boardEl.innerHTML = res.standings.map((e, i) => `
+      <div class="history-row ${e.isPlayer ? 'race-you-row' : ''}">
+        <span><strong>#${i + 1}</strong> ${e.name}</span>
+        <span>${e.finished ? this.fmtTime(e.finishTime) : 'Racing...'}</span>
+      </div>`).join('');
+
+    if (res.raceMode === 'championship') {
+      boardEl.innerHTML += `<div class="modal-note">Championship Points: +${res.champPointsEarned} (Total: ${res.champTotalPoints})${res.champUnlocked ? ' · 🏅 GOLD TROPHY UNLOCKED!' : ''}${res.champCompleteBonus ? ` · Series Bonus +₹${res.champCompleteBonus}` : ''}</div>`;
+    }
+
+    if (nextBtn) nextBtn.classList.toggle('hidden', !res.hasNextChampRound);
+    modal.classList.remove('hidden');
   }
 
   updateGaragePreviewUI() {
@@ -1022,9 +1236,78 @@ export class MumbaiAutoGame {
       this.showToast('Save data reset');
     });
 
-    document.getElementById('btn-pause').addEventListener('click', () => this.setMode('paused'));
-    document.getElementById('btn-resume').addEventListener('click', () => this.setMode(this.activeMission ? 'mission' : 'roaming'));
-    document.getElementById('btn-pause-menu').addEventListener('click', () => this.setMode('menu'));
+    document.getElementById('btn-pause').addEventListener('click', () => {
+      this.resumeMode = this.mode;
+      this.setMode('paused');
+    });
+    document.getElementById('btn-resume').addEventListener('click', () => {
+      this.setMode(this.resumeMode || (this.activeMission ? 'mission' : 'roaming'));
+    });
+    document.getElementById('btn-pause-menu').addEventListener('click', () => {
+      if (this.racing.active) this.exitRacingToMenu(false);
+      else this.setMode('menu');
+    });
+
+    // Racing Mode UI bindings
+    const openRacingBtn = document.getElementById('btn-open-racing');
+    if (openRacingBtn) {
+      openRacingBtn.addEventListener('click', () => {
+        this.renderRacingSetupUI();
+        document.getElementById('racing-menu').classList.remove('hidden');
+      });
+    }
+    const closeRacingBtn = document.getElementById('btn-close-racing');
+    if (closeRacingBtn) {
+      closeRacingBtn.addEventListener('click', () => {
+        document.getElementById('racing-menu').classList.add('hidden');
+      });
+    }
+    document.querySelectorAll('[data-rmode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.raceConfig.raceMode = btn.dataset.rmode;
+        this.renderRacingSetupUI();
+      });
+    });
+    document.querySelectorAll('[data-rdiff]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.raceConfig.difficulty = btn.dataset.rdiff;
+        this.save.racing.difficulty = btn.dataset.rdiff;
+        persistSave(this.save);
+        this.renderRacingSetupUI();
+      });
+    });
+    document.querySelectorAll('[data-rai]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.raceConfig.aiCount = Number(btn.dataset.rai);
+        this.renderRacingSetupUI();
+      });
+    });
+    const startRaceBtn = document.getElementById('btn-start-race');
+    if (startRaceBtn) {
+      startRaceBtn.addEventListener('click', () => this.startSelectedRace());
+    }
+    const restartRaceBtn = document.getElementById('btn-race-restart');
+    if (restartRaceBtn) {
+      restartRaceBtn.addEventListener('click', () => this.restartActiveRace());
+    }
+    const raceAgainBtn = document.getElementById('btn-race-again');
+    if (raceAgainBtn) {
+      raceAgainBtn.addEventListener('click', () => {
+        document.getElementById('race-results-menu').classList.add('hidden');
+        this.startSelectedRace();
+      });
+    }
+    const raceNextBtn = document.getElementById('btn-race-next');
+    if (raceNextBtn) {
+      raceNextBtn.addEventListener('click', () => {
+        document.getElementById('race-results-menu').classList.add('hidden');
+        this.startSelectedRace();
+      });
+    }
+    const raceMenuBtn = document.getElementById('btn-race-menu');
+    if (raceMenuBtn) {
+      raceMenuBtn.addEventListener('click', () => this.exitRacingToMenu(false));
+    }
 
     document.getElementById('btn-cam').addEventListener('click', () => {
       this.camMode = (this.camMode + 1) % 3;
@@ -1361,9 +1644,13 @@ export class MumbaiAutoGame {
     this.playerAuto.frontWheel.rotation.x = a.wheelSpin;
     this.playerAuto.rearWheels.forEach((w) => { w.rotation.x = a.wheelSpin; });
 
-    // Lights & blinkers
+    // Lights & blinkers (brake + reverse + indicators)
     this.playerAuto.brakeLensMat.color.setHex(a.braking ? 0xff2b20 : 0x991b1b);
     this.playerAuto.brakeHaloMat.opacity = a.braking ? 0.95 : 0.42;
+    if (this.playerAuto.revLensMat) {
+      const reversing = a.speed < -0.25 || this.touch.reverse;
+      this.playerAuto.revLensMat.color.setHex(reversing ? 0xffffff : 0x3b424d);
+    }
     if (this.indicator !== 0) {
       this.indTimer += dt;
       if (this.indTimer >= 0.42) {
@@ -1459,6 +1746,18 @@ export class MumbaiAutoGame {
         v.mesh.rotation.y = v.dir > 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
       }
       v.mesh.position.set(v.x, 0, v.z);
+
+      // Animate traffic wheel spin & brake lights
+      const ud = v.mesh.userData;
+      if (ud) {
+        if (ud.wheels && v.speed > 0.1) {
+          v.wheelSpin -= v.speed * dt * (v.type === 'bus' || v.type === 'truck' ? 1.15 : 1.7);
+          for (let wi = 0; wi < ud.wheels.length; wi++) ud.wheels[wi].rotation.x = v.wheelSpin;
+        }
+        if (ud.brakeMat) {
+          ud.brakeMat.color.setHex(blocked ? 0xff2b20 : 0x991b1b);
+        }
+      }
     }
 
     // Articulated pedestrians strolling along sidewalks
@@ -1584,8 +1883,20 @@ export class MumbaiAutoGame {
   }
 
   updateHUD() {
-    const kmh = Math.round(Math.abs(this.autoState.speed) * 3.6);
+    const spd = this.autoState.speed;
+    const kmh = Math.round(Math.abs(spd) * 3.6);
     document.getElementById('hud-speed').textContent = `${kmh}`;
+    const gearEl = document.getElementById('hud-gear');
+    if (gearEl) {
+      let g = 'N';
+      if (spd < -0.25 || this.touch.reverse) g = 'R';
+      else if (kmh >= 58) g = '4';
+      else if (kmh >= 38) g = '3';
+      else if (kmh >= 20) g = '2';
+      else if (kmh >= 2) g = '1';
+      gearEl.textContent = g;
+      gearEl.classList.toggle('gear-rev', g === 'R');
+    }
     document.getElementById('hud-money').textContent = `₹${this.save.money}`;
     document.getElementById('hud-meter').textContent = this.meter.active ? `₹${Math.round(this.meter.fare)}` : '—';
     document.getElementById('hud-fuel-bar').style.width = `${Math.round(this.autoState.fuel)}%`;
@@ -1595,7 +1906,36 @@ export class MumbaiAutoGame {
     const localName = this.save.settings.language === 'mr' ? loc.marathi : this.save.settings.language === 'hi' ? loc.hindi : loc.name;
     document.getElementById('hud-location').textContent = `${loc.name} · ${localName === loc.name ? loc.marathi : localName}`;
 
-    if (this.activeMission) {
+    let raceSnap = null;
+    if (this.mode === 'racing' && this.racing.active) {
+      raceSnap = this.racing.getHudSnapshot();
+      const nw = raceSnap.nextWaypoint;
+      const d = Math.round(Math.hypot(this.autoState.x - nw.x, this.autoState.z - nw.z));
+      document.getElementById('hud-mission').textContent = `RACE: ${raceSnap.circuitName}`;
+      document.getElementById('hud-dist').textContent = `${d}m`;
+
+      const posEl = document.getElementById('race-pos');
+      const lapEl = document.getElementById('race-lap');
+      const timerEl = document.getElementById('race-timer');
+      const cpEl = document.getElementById('race-cp');
+      const cdEl = document.getElementById('race-countdown');
+      if (posEl) posEl.textContent = raceSnap.totalRacers > 1 ? `P${raceSnap.position}/${raceSnap.totalRacers}` : 'SOLO';
+      if (lapEl) lapEl.textContent = `LAP ${raceSnap.lap}/${raceSnap.lapsTotal}`;
+      if (timerEl) {
+        timerEl.textContent = raceSnap.raceMode === 'checkpoint'
+          ? `⏱ ${this.fmtTime(raceSnap.timeLeft)}`
+          : this.fmtTime(raceSnap.elapsed);
+      }
+      if (cpEl) cpEl.textContent = `CP ${raceSnap.cpPassed}/${raceSnap.totalCheckpoints} · ${d}m`;
+      if (cdEl) {
+        if (raceSnap.phase === 'countdown') {
+          cdEl.classList.remove('hidden');
+          cdEl.textContent = raceSnap.countdown > 0.4 ? String(Math.ceil(raceSnap.countdown)) : 'GO!';
+        } else {
+          cdEl.classList.add('hidden');
+        }
+      }
+    } else if (this.activeMission) {
       const m = this.activeMission;
       const target = m.phase === 'pickup' ? m.from : m.to;
       const d = Math.round(Math.hypot(this.autoState.x - target.x, this.autoState.z - target.z));
@@ -1619,13 +1959,13 @@ export class MumbaiAutoGame {
       const h = mc.height;
       ctx.fillStyle = '#0b222b';
       ctx.fillRect(0, 0, w, h);
-      const scale = 0.16;
+      const scale = raceSnap ? 0.10 : 0.16;
       const ox = w / 2;
       const oy = h / 2;
       const toMini = (x, z) => [ox + (x - this.autoState.x) * scale, oy + (z - this.autoState.z) * scale];
 
       ctx.strokeStyle = '#64748b';
-      ctx.lineWidth = 4;
+      ctx.lineWidth = raceSnap ? 2.5 : 4;
       GRID_COORDS.forEach((c) => {
         let [x1, y1] = toMini(c, -660); let [x2, y2] = toMini(c, 660);
         ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
@@ -1633,22 +1973,45 @@ export class MumbaiAutoGame {
         ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
       });
 
-      if (this.currentRoutePts.length > 1) {
-        ctx.strokeStyle = '#facc15';
-        ctx.lineWidth = 2.5;
+      if (raceSnap) {
+        // Draw racing loop & AI opponents
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 3;
         ctx.beginPath();
-        this.currentRoutePts.forEach((pt, idx) => {
-          const [mx, my] = toMini(pt.x, pt.z);
+        raceSnap.waypoints.forEach((wp, idx) => {
+          const [mx, my] = toMini(wp.x, wp.z);
           if (idx === 0) ctx.moveTo(mx, my);
           else ctx.lineTo(mx, my);
         });
+        ctx.closePath();
         ctx.stroke();
-      }
 
-      if (this.gpsWaypoint) {
-        const [gx, gy] = toMini(this.gpsWaypoint.x, this.gpsWaypoint.z);
-        ctx.fillStyle = '#22c55e';
-        ctx.beginPath(); ctx.arc(gx, gy, 4.5, 0, Math.PI * 2); ctx.fill();
+        const [nx, ny] = toMini(raceSnap.nextWaypoint.x, raceSnap.nextWaypoint.z);
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath(); ctx.arc(nx, ny, 4.5, 0, Math.PI * 2); ctx.fill();
+
+        raceSnap.aiPositions.forEach((ai) => {
+          const [ax, ay] = toMini(ai.x, ai.z);
+          ctx.fillStyle = '#ef4444';
+          ctx.beginPath(); ctx.arc(ax, ay, 3.2, 0, Math.PI * 2); ctx.fill();
+        });
+      } else {
+        if (this.currentRoutePts.length > 1) {
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          this.currentRoutePts.forEach((pt, idx) => {
+            const [mx, my] = toMini(pt.x, pt.z);
+            if (idx === 0) ctx.moveTo(mx, my);
+            else ctx.lineTo(mx, my);
+          });
+          ctx.stroke();
+        }
+        if (this.gpsWaypoint) {
+          const [gx, gy] = toMini(this.gpsWaypoint.x, this.gpsWaypoint.z);
+          ctx.fillStyle = '#22c55e';
+          ctx.beginPath(); ctx.arc(gx, gy, 4.5, 0, Math.PI * 2); ctx.fill();
+        }
       }
 
       ctx.save();
@@ -1675,7 +2038,26 @@ export class MumbaiAutoGame {
     this.updateDynamicResolution(dt);
     this.updateDayNightWeather(dt);
 
-    if (this.mode === 'roaming' || this.mode === 'mission') {
+    if (this.mode === 'racing') {
+      const upg = this.save.upgrades;
+      const maxSpeed = 20 + upg.engine * 2.5;
+      const rState = this.racing.update(dt, this.autoState, maxSpeed);
+      if (rState.freezePlayer) {
+        this.autoState.speed = 0;
+        this.playerAuto.root.position.set(this.autoState.x, 0, this.autoState.z);
+        this.playerAuto.root.rotation.y = this.autoState.yaw;
+        this.sun.position.set(this.autoState.x - 75, 115, this.autoState.z + 55);
+        this.sun.target.position.set(this.autoState.x, 0, this.autoState.z);
+        this.sound.updateContinuous({ speedRatio: 0.08, braking: false, active: true, rainIntensity: this.save.settings.weather === 'monsoon' ? 1 : 0 });
+      } else {
+        this.updatePlayerPhysics(dt);
+      }
+      const preset = GRAPHICS_PRESETS[this.save.settings.graphics] || GRAPHICS_PRESETS.MEDIUM;
+      this.world.updateStreaming(this.autoState.x, this.autoState.z, preset.viewDistance, preset.midLodDistance);
+      if (rState.finishedNow && this.racing.result) {
+        this.showRaceResults(this.racing.result);
+      }
+    } else if (this.mode === 'roaming' || this.mode === 'mission') {
       this.updatePlayerPhysics(dt);
       this.updateTrafficAndPeds(dt);
       this.checkNearbyInteractions();
@@ -1711,7 +2093,7 @@ export class MumbaiAutoGame {
     }
 
     this.updateCamera(dt);
-    if (this.mode === 'roaming' || this.mode === 'mission') this.updateHUD();
+    if (this.mode === 'roaming' || this.mode === 'mission' || this.mode === 'racing') this.updateHUD();
     this.renderer.render(this.scene, this.camera);
   }
 }

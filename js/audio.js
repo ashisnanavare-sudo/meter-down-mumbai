@@ -394,4 +394,57 @@ export class SoundEngine {
       l.stop(now + 0.17);
     }
   }
+
+  playCountdownBeep(isGo = false) {
+    if (!this.initialized || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const freqs = isGo ? [784, 1046.5] : [440];
+    freqs.forEach((f, idx) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = isGo ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(f, now + idx * 0.04);
+      g.gain.setValueAtTime(isGo ? 0.16 : 0.12, now + idx * 0.04);
+      g.gain.exponentialRampToValueAtTime(0.001, now + (isGo ? 0.42 : 0.22));
+      osc.connect(g);
+      g.connect(this.sfxBus);
+      osc.start(now + idx * 0.04);
+      osc.stop(now + (isGo ? 0.44 : 0.24));
+    });
+  }
+
+  playCheckpointChime() {
+    if (!this.initialized || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    [659.25, 987.77].forEach((f, i) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, now + i * 0.07);
+      g.gain.setValueAtTime(0.11, now + i * 0.07);
+      g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.07 + 0.2);
+      osc.connect(g);
+      g.connect(this.sfxBus);
+      osc.start(now + i * 0.07);
+      osc.stop(now + i * 0.07 + 0.22);
+    });
+  }
+
+  playRaceFinish(won = true) {
+    if (!this.initialized || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const notes = won ? [523.25, 659.25, 783.99, 1046.5] : [392.0, 440.0, 493.88];
+    notes.forEach((f, i) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, now + i * 0.11);
+      g.gain.setValueAtTime(0.14, now + i * 0.11);
+      g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.11 + 0.45);
+      osc.connect(g);
+      g.connect(this.sfxBus);
+      osc.start(now + i * 0.11);
+      osc.stop(now + i * 0.11 + 0.47);
+    });
+  }
 }

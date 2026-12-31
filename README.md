@@ -56,17 +56,27 @@ A connected **5×5 arterial road grid** with chunk-based two-tier LOD streaming 
 - **Lush Foliage & Heritage Lamps:** Textured bark spreading sunlit avenue trees, ringed-trunk curved coconut palms, **heritage dark-green & gold lantern lamp posts**, and **concrete planter boxes bursting with pink bougainvillea flowers** lining the curbs.
 - **Bright Morning Default & Sky (`js/save.js`, `js/game.js`):** New games start at **09:30 AM** (`timeOfDay: 9.5`) under a crisp blue sky (`#4f8ed6 → #eef5fb`) with multi-puff white cumulus clouds and warm crisp daylight sunlight.
 
+### Graphics & Racing Mode Upgrade (v4.0.0)
+- **South Mumbai Reference Streetscape (`js/textures.js`, `js/models.js`):** Iconic **black-and-yellow striped curbs**, **warm sunlit sandstone sidewalks**, coarse sunlit asphalt with hairline cracks, and upgraded **Marathi + English street carts** (`भेळ पुरी · Bhel`, green `नारळ पाणी` tender-coconut cart with stacked coconuts, and `वडा पाव · Chai`).
+- **Auto & Traffic Polish (`js/vehicles.js`, `js/game.js`):** Added functional **white reverse lights** (`revLensMat`) and live **gear indicator** (`R` / `N` / `1`–`4`) on the HUD, plus animated wheel spin and reactive brake lights across traffic vehicles.
+- **New Racing Mode (`js/racing.js`):** Accessible via the **RACING MODE** button on the Main Menu, reusing the connected 5×5 Mumbai road grid (zero extra map download!) with 4 closed-loop circuits (`Dadar Circuit`, `Coastal Sea Link Run`, `Suburban Express`, `South Mumbai Heritage GP`):
+  - **Quick Race:** Player vs 3–5 AI auto-rickshaws in distinct liveries with `3-2-1-GO!` countdown, live position, lap counter, Start/Finish arch, results screen & `₹` rewards.
+  - **Time Trial:** Solo sprint against the clock with saved personal best times per circuit.
+  - **Checkpoint Race:** Glowing 3D checkpoint gates with countdown bonus timer.
+  - **Championship:** 3-round points series (`Dadar Circuit` → `Coastal Sea Link Run` → `South Mumbai Heritage GP`) with standings, bonus payout, and unlockable Gold Trophy badge.
+- **Racing AI & Audio:** 3–5 AI auto-rickshaws with `Easy` / `Normal` / `Hard` difficulty, smooth steering, corner slowdowns, lateral collision avoidance, rotating wheels, brake lights, plus Web Audio countdown beeps, checkpoint chimes, and race finish fanfare.
+
 ### Graphics, Languages, Controls & Offline PWA / APK
-- **Graphics Presets:** Strictly **`LOW`** and **`MEDIUM`** with automatic FPS monitoring and dynamic resolution scaling (optional `Show FPS` HUD toggle). `LOW` disables bump maps and secondary chunk detail groups (`detailGroups`) for smoother lower-end Android frame rates; `MEDIUM` enables full bump maps, rooftop details, overhead wires, soft shadows, and puddle reflections.
+- **Graphics Presets:** Three presets — **`LOW`**, **`MEDIUM`**, and **`HIGH`** — with automatic device-capability recommendation (`Recommended: LOW/MEDIUM/HIGH` in Settings), live FPS monitoring, and dynamic resolution scaling. `LOW` disables bump maps and secondary chunk detail groups for entry-level phones; `MEDIUM` balances shadows and road detail; `HIGH` enables 2048px shadows, longer view distance, denser traffic/pedestrians, and full reflections.
 - **Languages:** English (`en`), Marathi (`mr`), and Hindi (`hi`) via `js/i18n.js`.
 - **Weather & Day/Night:** Sunny, Cloudy, and Monsoon Rain (wet road roughness, raindrops, wiper animation, streetlights, dynamic headlights) plus toggleable Day/Night cycle.
 - **Mobile Landscape Controls:** Multi-touch pointer tracking (`pointerId` sets), adjustable layout (`Compact`, `Standard`, `Wide`), `safe-area-inset` margins, desktop keyboard fallback (`WASD`/Arrows, `Space`, `H`, `C`, `E`, `Q`/`Z`, `L`, `P`/`Esc`).
-- **Versioned Save System (`v2`):** Safe migration from `mumbai_auto_driver_3d_save_v1` → `mumbai_auto_driver_3d_save_v2`, clamping/validation, corruption recovery, `CONTINUE / PLAY`, `NEW GAME`, and two-tap `RESET SAVE` confirmation.
-- **Offline Support:** Bundled local `vendor/three.module.js`, network-first `sw.js` (`v14`) with offline cache fallback, and signed landscape fullscreen Android APK (`mumbai-auto-driver-3d.apk`, **v3.1.0**, `versionCode="5"`) with embedded loopback HTTP server and hardware Back-button integration (`window.__handleAndroidBack`).
+- **Versioned Save System (`v2`):** Safe migration from `mumbai_auto_driver_3d_save_v1` → `mumbai_auto_driver_3d_save_v2`, clamping/validation, corruption recovery, persistent racing best times/wins/championship progress, `CONTINUE / PLAY`, `NEW GAME`, and two-tap `RESET SAVE` confirmation.
+- **Offline Support:** Bundled local `vendor/three.module.js`, network-first `sw.js` (`v15`) with offline cache fallback, and signed landscape fullscreen Android APK (`mumbai-auto-driver-3d.apk`, **v4.0.0**, `versionCode="6"`) with embedded loopback HTTP server and hardware Back-button integration (`window.__handleAndroidBack`).
 
 ## Links
 - **Live Web / PWA:** https://ashisnanavare-sudo.github.io/meter-down-mumbai/
-- **Direct Android APK (v3.1.0):** https://ashisnanavare-sudo.github.io/meter-down-mumbai/mumbai-auto-driver-3d.apk
+- **Direct Android APK (v4.0.0):** https://ashisnanavare-sudo.github.io/meter-down-mumbai/mumbai-auto-driver-3d.apk
 - **GitHub Repository:** https://github.com/ashisnanavare-sudo/meter-down-mumbai
 
 ## Android APK Build & Install
@@ -85,4 +95,4 @@ The script compiles resources with `aapt2`, compiles `MainActivity.java`, conver
 ## Honest Scope Notes
 - Vehicle physics use a custom responsive 3-wheel simulation model with spring suspension rather than a third-party rigid-body engine.
 - Textures and landmarks are procedural canvas/Three.js assets optimised for offline mobile WebGL without external CDNs.
-- Automated module/DOM/save-migration checks, `apksigner verify`, and headless browser regression testing passed; physical Android device testing is still recommended to validate real-device frame rates, touch ergonomics, and Android Back-button UX.
+- Automated module/DOM/save-migration/racing checks, `apksigner verify`, and headless browser regression testing passed; physical Android device testing is still recommended to validate real-device frame rates on `LOW`/`MEDIUM`/`HIGH`, touch ergonomics, and Android Back-button UX.

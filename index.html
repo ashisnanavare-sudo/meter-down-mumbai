@@ -29,6 +29,7 @@
       <button id="btn-newgame" class="menu-btn" type="button" data-i18n="newGame">NEW GAME</button>
       <button id="btn-freeroam" class="menu-btn" type="button" data-i18n="freeRoam">FREE ROAM</button>
       <button id="btn-open-missions" class="menu-btn" type="button" data-i18n="missions">PASSENGER MISSIONS</button>
+      <button id="btn-open-racing" class="menu-btn racing-btn" type="button" data-i18n="racingMode">RACING MODE</button>
       <button id="btn-open-garage" class="menu-btn" type="button" data-i18n="garage">GARAGE</button>
       <button id="btn-open-map" class="menu-btn" type="button" data-i18n="cityMap">CITY MAP</button>
       <button id="btn-open-settings" class="menu-btn" type="button" data-i18n="settings">SETTINGS</button>
@@ -60,6 +61,7 @@
         <div class="hud-box money-box">
           <div id="hud-money" class="money-val">₹500</div>
           <div class="meter-inline"><small data-i18n="meterLabel">METER</small> <strong id="hud-meter">—</strong></div>
+          <span id="hud-gear" class="gear-badge">N</span>
           <div class="speed-inline"><span id="hud-speed">0</span> <small>KM/H</small></div>
         </div>
         <div class="hud-tools">
@@ -73,6 +75,17 @@
         </div>
       </div>
     </div>
+
+    <!-- RACING HUD BAR -->
+    <div id="race-hud" class="race-hud hidden">
+      <span id="race-pos" class="race-pill gold">P1/5</span>
+      <span id="race-lap" class="race-pill">LAP 1/2</span>
+      <span id="race-timer" class="race-pill">0:00.0</span>
+      <span id="race-cp" class="race-pill cyan">CP 0/12</span>
+      <button id="btn-race-restart" class="race-restart-btn" type="button" data-i18n="restartRace">RESTART</button>
+    </div>
+
+    <div id="race-countdown" class="race-countdown hidden">3</div>
 
     <button id="btn-context-action" class="context-btn hidden" type="button">PICK UP PASSENGER</button>
   </div>
@@ -117,6 +130,62 @@
       <div id="missions-available" class="scroll-list"></div>
       <div class="modal-section-title" data-i18n="missionHistory">Mission History</div>
       <div id="missions-history" class="scroll-list small"></div>
+    </div>
+  </div>
+
+  <!-- RACING MODE SETUP PANEL -->
+  <div id="racing-menu" class="overlay-panel modal-bg hidden">
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <h2 data-i18n="racingMode">RACING MODE</h2>
+        <span id="race-champ-status" class="money-pill gold-pill">Wins: 0</span>
+        <button id="btn-close-racing" class="btn-small" type="button" data-i18n="close">CLOSE</button>
+      </div>
+      <div class="seg-row left-align">
+        <button class="seg-btn active" data-rmode="quick" type="button" data-i18n="quickRace">Quick Race</button>
+        <button class="seg-btn" data-rmode="time_trial" type="button" data-i18n="timeTrial">Time Trial</button>
+        <button class="seg-btn" data-rmode="checkpoint" type="button" data-i18n="checkpointRace">Checkpoint</button>
+        <button class="seg-btn" data-rmode="championship" type="button" data-i18n="championship">Championship</button>
+      </div>
+      <div class="setting-row">
+        <span data-i18n="difficulty">AI Difficulty</span>
+        <div class="seg-row">
+          <button class="seg-btn" data-rdiff="easy" type="button" data-i18n="diffEasy">Easy</button>
+          <button class="seg-btn active" data-rdiff="normal" type="button" data-i18n="diffNormal">Normal</button>
+          <button class="seg-btn" data-rdiff="hard" type="button" data-i18n="diffHard">Hard</button>
+        </div>
+      </div>
+      <div id="race-ai-row" class="setting-row">
+        <span data-i18n="aiOpponents">AI Racers</span>
+        <div class="seg-row">
+          <button class="seg-btn" data-rai="3" type="button">3</button>
+          <button class="seg-btn active" data-rai="4" type="button">4</button>
+          <button class="seg-btn" data-rai="5" type="button">5</button>
+        </div>
+      </div>
+      <div class="modal-section-title" data-i18n="selectCircuit">Select Mumbai Circuit</div>
+      <div id="race-circuits-list" class="scroll-list"></div>
+      <div class="modal-actions">
+        <button id="btn-start-race" class="btn-small gold lg-btn" type="button" data-i18n="startRace">START RACE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RACE RESULTS PANEL -->
+  <div id="race-results-menu" class="overlay-panel modal-bg hidden">
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <h2 id="race-res-title">RACE FINISHED</h2>
+        <span id="race-res-sub" class="rec-badge">Circuit</span>
+      </div>
+      <div id="race-res-stats" class="econ-grid four-col"></div>
+      <div class="modal-section-title">Standings</div>
+      <div id="race-res-standings" class="scroll-list small"></div>
+      <div class="modal-actions">
+        <button id="btn-race-next" class="btn-small green hidden" type="button" data-i18n="nextRound">NEXT ROUND</button>
+        <button id="btn-race-again" class="btn-small gold" type="button" data-i18n="raceAgain">RACE AGAIN</button>
+        <button id="btn-race-menu" class="btn-small" type="button" data-i18n="mainMenu">MAIN MENU</button>
+      </div>
     </div>
   </div>
 
@@ -174,10 +243,14 @@
         </div>
       </div>
       <div class="setting-row">
-        <span data-i18n="graphicsQuality">Graphics Quality</span>
+        <div>
+          <span data-i18n="graphicsQuality">Graphics Quality</span>
+          <div id="gfx-recommended" class="rec-badge">Recommended: MEDIUM</div>
+        </div>
         <div class="seg-row">
           <button class="seg-btn" data-gfx="LOW" type="button">LOW</button>
           <button class="seg-btn" data-gfx="MEDIUM" type="button">MEDIUM</button>
+          <button class="seg-btn" data-gfx="HIGH" type="button">HIGH</button>
         </div>
       </div>
       <div class="setting-row">

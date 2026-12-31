@@ -365,7 +365,8 @@ export function createPlayerAutoV3(customization = {}) {
   body.add(headSpot, headTarget);
   headSpot.target = headTarget;
 
-  // Rear brake lights + halos + reflectors
+  // Rear brake lights + white reverse lights + halos
+  const revLensMat = new THREE.MeshBasicMaterial({ color: 0x3b424d });
   const brakeHaloMat = new THREE.SpriteMaterial({
     map: redGlowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55,
   });
@@ -376,6 +377,9 @@ export function createPlayerAutoV3(customization = {}) {
     const red = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.10, 0.07), brakeLensMat);
     red.position.set(tx + (tx > 0 ? 0.04 : -0.04), 0.56, 1.31);
     body.add(red);
+    const rev = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.072), revLensMat);
+    rev.position.set(tx + (tx > 0 ? -0.08 : 0.08), 0.56, 1.315);
+    body.add(rev);
     const halo = new THREE.Sprite(brakeHaloMat);
     halo.position.set(tx, 0.56, 1.44);
     halo.scale.set(0.85, 0.85, 1);
@@ -578,6 +582,7 @@ export function createPlayerAutoV3(customization = {}) {
     hlHaloMat,
     hlLensMat,
     brakeLensMat,
+    revLensMat,
     brakeHaloMat,
     indLMat,
     indRMat,
@@ -1214,19 +1219,25 @@ export function createTruckMesh() {
 // =========================================================================
 // 7. TRAFFIC KAALI-PEELI AUTO (Sculpted Bajaj RE silhouette + 3 rotating wheels!)
 // =========================================================================
-export function createTrafficAutoMesh() {
+export function createTrafficAutoMesh(livery = null) {
   const g = new THREE.Group();
   const wheels = [];
   const brakeMat = new THREE.MeshBasicMaterial({ color: 0xb91c1c });
+  const lowerMat = livery
+    ? new THREE.MeshStandardMaterial({ color: livery.lower, roughness: 0.28, metalness: 0.25 })
+    : M.blackGloss;
+  const upperMat = livery
+    ? new THREE.MeshStandardMaterial({ color: livery.upper, roughness: 0.30, metalness: 0.14 })
+    : M.taxiYellow;
 
   const body = extrudeSideProfile([
     [-1.28, 0.32], [1.24, 0.32], [1.22, 0.98], [-0.82, 0.98], [-1.26, 0.82],
-  ], 1.50, 0.08, M.blackGloss);
+  ], 1.50, 0.08, lowerMat);
   body.position.set(0, 0.65, 0);
   body.castShadow = true;
   g.add(body);
 
-  const upper = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.24, 1.98), M.taxiYellow);
+  const upper = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.24, 1.98), upperMat);
   upper.position.set(0, 1.04, 0.04);
   g.add(upper);
 

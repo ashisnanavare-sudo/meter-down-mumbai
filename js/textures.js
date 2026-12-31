@@ -174,20 +174,19 @@ export function createCurbTexture() {
   const rng = mulberry32(202);
   const tex = makeCanvasTexture(128, 256, (ctx, w, h) => {
     const s = 32;
-    // Crisp high-contrast alternating BLACK & WHITE curb blocks (reference signature!)
+    // Iconic South Mumbai BLACK & YELLOW striped curb blocks (matching reference!)
     for (let y = 0; y < h; y += s) {
-      ctx.fillStyle = (y / s) % 2 === 0 ? '#f4f3ee' : '#1b1f25';
+      ctx.fillStyle = (y / s) % 2 === 0 ? '#f0bf18' : '#1b1f25';
       ctx.fillRect(0, y, w, s);
     }
-    // Subtle weathered concrete grain
-    for (let i = 0; i < 650; i++) {
-      const a = rng() * 0.14;
-      ctx.fillStyle = rng() < 0.5 ? `rgba(60,55,48,${a})` : `rgba(220,215,205,${a * 0.6})`;
+    for (let i = 0; i < 850; i++) {
+      const a = rng() * 0.16;
+      ctx.fillStyle = rng() < 0.5 ? `rgba(55,48,40,${a})` : `rgba(225,215,195,${a * 0.5})`;
       ctx.fillRect(rng() * w, rng() * h, 3, 3);
     }
     const ao = ctx.createLinearGradient(0, h - 24, 0, h);
     ao.addColorStop(0, 'rgba(0,0,0,0)');
-    ao.addColorStop(1, 'rgba(0,0,0,0.32)');
+    ao.addColorStop(1, 'rgba(0,0,0,0.36)');
     ctx.fillStyle = ao;
     ctx.fillRect(0, h - 24, w, 24);
   }, true, 4);
@@ -199,32 +198,32 @@ export function createCurbTexture() {
 export function createSidewalkTexture() {
   const rng = mulberry32(303);
   const map = makeCanvasTexture(512, 512, (ctx, w, h) => {
-    // Clean warm light-grey concrete sidewalk slabs (matches sunlit streetscape!)
-    ctx.fillStyle = '#bab4a8';
+    // Warm sunlit South Mumbai sandstone/terracotta footpath slabs (matching reference!)
+    ctx.fillStyle = '#c1af97';
     ctx.fillRect(0, 0, w, h);
 
     const pw = 64;
-    const ph = 64;
-    const palette = ['#c3bdb1', '#b9b3a6', '#c8c2b7', '#b2aba0'];
+    const ph = 32;
+    const palette = ['#c9b69c', '#bcab94', '#cbb79f', '#b6a18b', '#bfa990'];
     for (let row = 0; row < h / ph; row++) {
-      for (let col = 0; col < w / pw; col++) {
+      const off = (row % 2) * (pw / 2);
+      for (let col = -1; col < w / pw + 1; col++) {
         ctx.fillStyle = palette[Math.floor(rng() * palette.length)];
-        ctx.fillRect(col * pw + 2, row * ph + 2, pw - 4, ph - 4);
+        ctx.fillRect(col * pw + off + 1, row * ph + 1, pw - 2, ph - 2);
       }
     }
-    ctx.strokeStyle = 'rgba(92,86,76,0.28)';
+    ctx.strokeStyle = 'rgba(84,70,54,0.30)';
     ctx.lineWidth = 2;
-    for (let i = 0; i <= w; i += pw) {
-      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, h); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(w, i); ctx.stroke();
+    for (let r = 0; r <= h; r += ph) {
+      ctx.beginPath(); ctx.moveTo(0, r); ctx.lineTo(w, r); ctx.stroke();
     }
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 40; i++) {
       const gx = rng() * w;
       const gy = rng() * h;
       const gr = 20 + rng() * 48;
       const g = ctx.createRadialGradient(gx, gy, 2, gx, gy, gr);
-      g.addColorStop(0, 'rgba(84,78,68,0.14)');
-      g.addColorStop(1, 'rgba(84,78,68,0)');
+      g.addColorStop(0, 'rgba(84,68,52,0.16)');
+      g.addColorStop(1, 'rgba(84,68,52,0)');
       ctx.fillStyle = g;
       ctx.beginPath(); ctx.arc(gx, gy, gr, 0, Math.PI * 2); ctx.fill();
     }

@@ -509,3 +509,84 @@ input[type="range"] { width: 150px; accent-color: var(--gold); }
   .money-val { font-size: 0.94rem; }
   .speed-inline { font-size: 1.02rem; }
 }
+
+/* v4.0.0 Racing Mode, Gear Indicator & Recommended Graphics Styles */
+.menu-btn.racing-btn {
+  background: linear-gradient(135deg, #c81e24 0%, #991b1b 100%);
+  border-color: var(--gold-bright);
+  color: #fff8e7;
+}
+.gear-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: #0f172a;
+  border: 1.5px solid var(--gold);
+  color: var(--gold-bright);
+  font-size: 0.78rem;
+  font-weight: 900;
+}
+.gear-badge.gear-rev {
+  background: #991b1b;
+  border-color: #fecaca;
+  color: #fff;
+}
+.race-hud {
+  position: fixed;
+  top: max(8px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  max-width: min(310px, 42vw);
+  gap: 4px;
+  pointer-events: auto;
+  z-index: 18;
+}
+.race-pill {
+  background: rgba(7, 34, 41, 0.90);
+  border: 1.5px solid var(--line);
+  color: var(--cream);
+  font-size: 0.68rem;
+  font-weight: 900;
+  padding: 3px 8px;
+  border-radius: 99px;
+  white-space: nowrap;
+}
+.race-pill.gold { background: var(--gold); color: var(--teal-dark); border-color: var(--cream); }
+.race-pill.cyan { border-color: #38bdf8; color: #bae6fd; }
+.race-restart-btn {
+  background: #dc2626;
+  color: #fff;
+  border: 1.5px solid var(--cream);
+  border-radius: 99px;
+  padding: 3px 9px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.race-countdown {
+  position: fixed;
+  top: 40%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: clamp(3.4rem, 11vw, 5.8rem);
+  font-weight: 900;
+  color: var(--gold-bright);
+  text-shadow: 0 6px 24px rgba(0, 0, 0, 0.85), 0 0 18px rgba(250, 204, 21, 0.55);
+  pointer-events: none;
+  z-index: 40;
+}
+.seg-row.left-align { justify-content: flex-start; margin-bottom: 8px; }
+.gold-pill { background: var(--gold); color: var(--teal-dark); }
+.rec-badge { font-size: 0.66rem; color: #86efac; font-weight: 700; margin-top: 2px; }
+.lg-btn { padding: 9px 24px; font-size: 0.92rem; }
+.econ-grid.four-col { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.circuit-active, .champ-next { border: 1.5px solid var(--gold); background: rgba(245, 183, 0, 0.14); }
+.race-you-row { border: 1.5px solid var(--gold); background: rgba(245, 183, 0, 0.22); font-weight: 800; }

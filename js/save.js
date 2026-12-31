@@ -54,8 +54,21 @@ export function createDefaultSave() {
       yaw: 0,
     },
     missionHistory: [],
+    racing: {
+      bestTimes: {}, // circuitId -> seconds
+      wins: 0,
+      racesPlayed: 0,
+      difficulty: 'normal',
+      championship: {
+        active: false,
+        round: 0, // 0..2
+        points: 0,
+        completed: false,
+        unlockedRewards: [],
+      },
+    },
     settings: {
-      graphics: detectDefaultGraphics(), // 'LOW' | 'MEDIUM' only
+      graphics: detectDefaultGraphics(), // 'LOW' | 'MEDIUM' | 'HIGH'
       trafficDensity: 'normal', // 'low' | 'normal'
       language: 'en', // 'en' | 'mr' | 'hi'
       musicVol: 0.55,
@@ -82,12 +95,14 @@ function sanitizeSave(parsed) {
   const def = createDefaultSave();
   if (!parsed || typeof parsed !== 'object') return def;
 
-  // Migrate graphics: HIGH -> MEDIUM (project now uses strictly LOW and MEDIUM)
+  // Support LOW, MEDIUM, and HIGH presets cleanly
   let gfx = parsed.settings?.graphics || def.settings.graphics;
-  if (gfx !== 'LOW' && gfx !== 'MEDIUM') gfx = 'MEDIUM';
+  if (gfx !== 'LOW' && gfx !== 'MEDIUM' && gfx !== 'HIGH') gfx = def.settings.graphics;
 
   const sameDay = parsed.todayDate === todayKey();
   const safeArray = (arr, fallback) => (Array.isArray(arr) && arr.length > 0 ? Array.from(new Set([...fallback, ...arr])) : [...fallback]);
+  const rIn = parsed.racing || {};
+  const cIn = rIn.championship || {};
 
   const out = {
     ...def,
@@ -128,6 +143,19 @@ function sanitizeSave(parsed) {
       yaw: Number.isFinite(Number(parsed.vehicleState?.yaw)) ? Number(parsed.vehicleState.yaw) : 0,
     },
     missionHistory: Array.isArray(parsed.missionHistory) ? parsed.missionHistory.slice(0, 50) : [],
+    racing: {
+      bestTimes: (rIn.bestTimes && typeof rIn.bestTimes === 'object') ? { ...rIn.bestTimes } : {},
+      wins: Math.max(0, Math.round(Number(rIn.wins ?? 0) || 0)),
+      racesPlayed: Math.max(0, Math.round(Number(rIn.racesPlayed ?? 0) || 0)),
+      difficulty: ['easy', 'normal', 'hard'].includes(rIn.difficulty) ? rIn.difficulty : 'normal',
+      championship: {
+        active: Boolean(cIn.active),
+        round: clampNum(cIn.round, 0, 2, 0),
+        points: Math.max(0, Math.round(Number(cIn.points ?? 0) || 0)),
+        completed: Boolean(cIn.completed),
+        unlockedRewards: Array.isArray(cIn.unlockedRewards) ? cIn.unlockedRewards : [],
+      },
+    },
     settings: {
       ...def.settings,
       ...(parsed.settings || {}),
@@ -145,7 +173,7 @@ function sanitizeSave(parsed) {
       weather: ['sunny', 'cloudy', 'monsoon'].includes(parsed.settings?.weather)
         ? parsed.settings.weather
         : 'sunny',
-      timeOfDay: clampNum(parsed.settings?.timeOfDay, 0, 24, 15.5),
+      timeOfDay: clampNum(parsed.settings?.timeOfDay, 0, 24, 9.5),
       dayCycle: parsed.settings?.dayCycle !== false,
       showFps: Boolean(parsed.settings?.showFps),
     },

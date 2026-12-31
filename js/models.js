@@ -1211,30 +1211,67 @@ export function createParkedBikeMesh(color = 0x1e293b) {
   return g;
 }
 
+const cartSigns = [
+  new THREE.MeshBasicMaterial({ map: createSignBoardTexture('भेळ पुरी · Bhel', '#c8281c', '#fff8e7') }),
+  new THREE.MeshBasicMaterial({ map: createSignBoardTexture('नारळ पाणी', '#15803d', '#ffffff') }),
+  new THREE.MeshBasicMaterial({ map: createSignBoardTexture('वडा पाव · Chai', '#b45309', '#fef08a') }),
+];
+const cartBodyMats = [
+  new THREE.MeshStandardMaterial({ color: 0xc8281c, roughness: 0.72 }),
+  new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.72 }),
+  new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.72 }),
+];
+const coconutMat = new THREE.MeshStandardMaterial({ color: 0x65a30d, roughness: 0.65 });
+
 export function createVendorCartMesh(variant = 0) {
   const g = new THREE.Group();
-  const cart = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.82, 2.35), propWoodMat);
-  cart.position.y = 0.86; g.add(cart);
-  [-0.74, 0.74].forEach((wx) => {
-    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.08, 10), propSteelMat);
+  const idx = variant % 3;
+  const cart = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.84, 2.45), cartBodyMats[idx]);
+  cart.position.y = 0.86;
+  cart.castShadow = true;
+  g.add(cart);
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(1.60, 0.08, 2.55), propConcreteMat);
+  counter.position.y = 1.30;
+  g.add(counter);
+  [-0.78, 0.78].forEach((wx) => {
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.09, 12), propSteelMat);
     wheel.rotation.z = Math.PI * 0.5;
-    wheel.position.set(wx, 0.32, 0); g.add(wheel);
+    wheel.position.set(wx, 0.36, 0);
+    g.add(wheel);
   });
   [[-0.68, -1.1], [0.68, -1.1], [-0.68, 1.1], [0.68, 1.1]].forEach(([px, pz]) => {
-    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.5, 5), propSteelMat);
-    p.position.set(px, 1.85, pz); g.add(p);
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.45, 5), propConcreteMat);
+    p.position.set(px, 1.98, pz);
+    g.add(p);
   });
-  const tarp = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.09, 2.75), propTarpMats[variant % propTarpMats.length]);
-  tarp.position.set(0, 2.55, 0);
-  tarp.rotation.z = 0.08;
-  g.add(tarp);
-  // Colorful fruit / vada-pav crates on top
-  const crates = [0xef4444, 0xfacc15, 0x22c55e, 0xf97316];
-  crates.forEach((cc, i) => {
-    const box = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.24, 0.48), new THREE.MeshStandardMaterial({ color: cc, roughness: 0.7 }));
-    box.position.set((i % 2 ? 0.32 : -0.32), 1.38, i < 2 ? -0.45 : 0.45);
-    g.add(box);
+  // Bold painted Marathi+English signboard fascia on both sides!
+  [-0.76, 0.76].forEach((sx) => {
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(2.55, 0.52), cartSigns[idx]);
+    board.position.set(sx, 2.54, 0);
+    board.rotation.y = sx > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+    g.add(board);
   });
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.08, 2.75), propTarpMats[idx]);
+  roof.position.set(0, 2.82, 0);
+  g.add(roof);
+  if (idx === 1) {
+    // Stacked fresh green tender coconuts!
+    for (let cx = -0.35; cx <= 0.35; cx += 0.35) {
+      for (let cz = -0.8; cz <= 0.8; cz += 0.4) {
+        const coc = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18, 0), coconutMat);
+        coc.position.set(cx, 1.50, cz);
+        g.add(coc);
+      }
+    }
+  } else {
+    // Colorful snack trays on top
+    const crates = [0xef4444, 0xfacc15, 0x22c55e, 0xf97316];
+    crates.forEach((cc, i) => {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.24, 0.48), new THREE.MeshStandardMaterial({ color: cc, roughness: 0.7 }));
+      box.position.set((i % 2 ? 0.32 : -0.32), 1.44, i < 2 ? -0.45 : 0.45);
+      g.add(box);
+    });
+  }
   return g;
 }
 

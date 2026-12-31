@@ -169,7 +169,7 @@ export const PASSENGER_SHIRTS = [
   0xe11d48, 0x2563eb, 0x059669, 0xd97706, 0x7c3aed, 0x0d9488, 0xdb2777, 0xf97316,
 ];
 
-// Strictly TWO primary graphics presets: LOW and MEDIUM
+// Three balanced graphics presets: LOW, MEDIUM, and HIGH
 export const GRAPHICS_PRESETS = {
   LOW: {
     id: 'LOW',
@@ -180,9 +180,9 @@ export const GRAPHICS_PRESETS = {
     shadowSize: 512,
     viewDistance: 290,
     midLodDistance: 460,
-    trafficCount: 18,
-    pedCount: 12,
-    rainCount: 260,
+    trafficCount: 16,
+    pedCount: 10,
+    rainCount: 240,
     envReflections: false,
     targetFps: 30,
   },
@@ -195,11 +195,26 @@ export const GRAPHICS_PRESETS = {
     shadowSize: 1024,
     viewDistance: 430,
     midLodDistance: 680,
-    trafficCount: 30,
+    trafficCount: 28,
+    pedCount: 20,
+    rainCount: 560,
+    envReflections: true,
+    targetFps: 35,
+  },
+  HIGH: {
+    id: 'HIGH',
+    label: 'HIGH',
+    pixelRatio: 1.75,
+    minPixelRatio: 1.0,
+    shadows: true,
+    shadowSize: 2048,
+    viewDistance: 620,
+    midLodDistance: 900,
+    trafficCount: 36,
     pedCount: 24,
     rainCount: 620,
     envReflections: true,
-    targetFps: 35,
+    targetFps: 45,
   },
 };
 
@@ -208,5 +223,89 @@ export function detectDefaultGraphics() {
   const cores = navigator.hardwareConcurrency || 4;
   const isMobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
   if (isMobile && (mem <= 3 || cores <= 4)) return 'LOW';
+  if (!isMobile && mem >= 6 && cores >= 6) return 'HIGH';
+  if (isMobile && mem >= 6 && cores >= 8) return 'HIGH';
   return 'MEDIUM';
 }
+
+// 4 Closed-Loop Mumbai Racing Circuits built directly on the existing 5x5 arterial road grid (zero extra map download!)
+export const RACE_CIRCUITS = [
+  {
+    id: 'dadar_loop',
+    name: 'Dadar Circuit',
+    desc: 'Fast central loop via Dadar, Sion, Kurla & Chembur',
+    laps: 2,
+    startTimeBonus: 28,
+    rewardBase: 180,
+    waypoints: [
+      { x: 0, z: 0 },
+      { x: 0, z: -320 },
+      { x: 320, z: -320 },
+      { x: 640, z: -320 },
+      { x: 640, z: 0 },
+      { x: 320, z: 0 },
+    ],
+  },
+  {
+    id: 'sealink_run',
+    name: 'Coastal Sea Link Run',
+    desc: 'Marine Drive to Bandra, Worli & Fort along the sea',
+    laps: 2,
+    startTimeBonus: 32,
+    rewardBase: 260,
+    waypoints: [
+      { x: -640, z: 640 },
+      { x: -640, z: 320 },
+      { x: -640, z: 0 },
+      { x: -320, z: 0 },
+      { x: -320, z: 320 },
+      { x: -320, z: 640 },
+    ],
+  },
+  {
+    id: 'suburban_express',
+    name: 'Suburban Express',
+    desc: 'High-speed Andheri, Santacruz, Powai & Ghatkopar dash',
+    laps: 2,
+    startTimeBonus: 34,
+    rewardBase: 300,
+    waypoints: [
+      { x: -640, z: -320 },
+      { x: -640, z: -640 },
+      { x: -320, z: -640 },
+      { x: 320, z: -640 },
+      { x: 320, z: -320 },
+      { x: -320, z: -320 },
+    ],
+  },
+  {
+    id: 'heritage_gp',
+    name: 'South Mumbai Heritage GP',
+    desc: 'Colaba, Gateway of India, CSMT & Fort grand prix',
+    laps: 2,
+    startTimeBonus: 32,
+    rewardBase: 340,
+    waypoints: [
+      { x: 0, z: 640 },
+      { x: 320, z: 640 },
+      { x: 640, z: 640 },
+      { x: 640, z: 320 },
+      { x: 320, z: 320 },
+      { x: 0, z: 320 },
+    ],
+  },
+];
+
+export const AI_RACING_DIFFICULTY = {
+  easy: { id: 'easy', label: 'Easy', speedMult: 0.78, accelMult: 0.82 },
+  normal: { id: 'normal', label: 'Normal', speedMult: 0.92, accelMult: 0.95 },
+  hard: { id: 'hard', label: 'Hard', speedMult: 1.05, accelMult: 1.08 },
+};
+
+export const AI_RACING_LIVERIES = [
+  { name: 'Emerald Express', lower: 0x065f46, upper: 0xfacc15 },
+  { name: 'Cobalt Flash', lower: 0x1e40af, upper: 0xfbbf24 },
+  { name: 'Crimson Jet', lower: 0x991b1b, upper: 0xfde047 },
+  { name: 'Saffron Storm', lower: 0xc2410c, upper: 0xfef08a },
+  { name: 'Violet Rocket', lower: 0x5b21b6, upper: 0xfacc15 },
+];
